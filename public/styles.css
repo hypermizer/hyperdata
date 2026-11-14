@@ -933,3 +933,5 @@ main.pair-open{max-width:none;width:100%;padding-left:30px;padding-right:30px}.p
 @media(max-width:550px){main.pair-open{padding-left:12px;padding-right:12px}.pair-assets{grid-template-columns:1fr}.pair-chart-controls{width:100%}.pair-chart-controls>label{flex:1 1 125px}.pair-pnl-readout{gap:10px;font-size:12px}.pair-pnl-chart{height:420px}}
 
 #pair-view [hidden]{display:none!important}
+
+#pair-pnl-chart{touch-action:none;overscroll-behavior:contain}#pair-pnl-zoom-in,#pair-pnl-zoom-out{font-size:20px;min-width:44px;min-height:44px;line-height:1}

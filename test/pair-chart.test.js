@@ -5,8 +5,11 @@ import {
   pairChartModel,
   pairCurveEvaluator,
   pairHistoryRequest,
+  pairPlotData,
   pairViewPreferences,
+  pairWheelZoomFactor,
   verifiedPairRows,
+  zoomPairRange,
 } from "../public/lib/pair-chart.js";
 import { pairValuation } from "../public/lib/pair-trade.js";
 const start = 1800000000000;
@@ -197,7 +200,10 @@ test("missing, stale or future-dated leg marks remain whitespace, never forward 
     req,
   );
   assert.equal(model.rows[1].value, undefined);
-  assert.equal(model.series[2].find(point=>point.value!==undefined).color, "transparent");
+  assert.equal(
+    model.series[2].find((point) => point.value !== undefined).color,
+    "transparent",
+  );
   assert.equal(model.missing, 1);
   assert.equal(
     verifiedPairRows([{ ...row(1), observedA: start / 1000 + 10 }], req)[0]
@@ -214,7 +220,10 @@ test("multi-minute observation gaps do not draw a continuous line", () => {
     pairCurveEvaluator(pair, { fills, funding: [] }),
     req,
   );
-  assert.equal(m.series[2].find(point=>point.value!==undefined).color, "transparent");
+  assert.equal(
+    m.series[2].find((point) => point.value !== undefined).color,
+    "transparent",
+  );
 });
 test("stale accounting and stale quotes cannot advance the live endpoint", () => {
   const v = { fresh: true, net: "198" },
@@ -279,5 +288,154 @@ test("manual gross P&L excludes untimed cost totals and preserves unavailable ob
   assert.equal(m.rows[1].value, undefined);
 });
 
-test('paused time windows retain history needed by their saved viewport as time advances',()=>{const id='00000000-0000-0000-0000-000000000123',from=start/1000+100,prefs={period:'1h',follow:false,ranges:{[id]:{from,to:from+600}}};const request=pairHistoryRequest(pair,prefs,start+7200000,id);assert.equal(request.start,from);assert.equal(request.end,start/1000+7200);});
-test('requested start and end are whitespace anchors, never fabricated zero-return points',()=>{const m=pairChartModel(pair,[row(31)],[],pairCurveEvaluator(pair,{fills,funding:[]}),req);assert.deepEqual(m.series[2][0],{time:req.start});assert.deepEqual(m.series[2].at(-1),{time:req.end});assert.equal(m.rows.length,1);assert.notEqual(m.rows[0].value,0);});
+test("paused time windows retain history needed by their saved viewport as time advances", () => {
+  const id = "00000000-0000-0000-0000-000000000123",
+    from = start / 1000 + 100,
+    prefs = {
+      period: "1h",
+      follow: false,
+      ranges: { [id]: { from, to: from + 600 } },
+    };
+  const request = pairHistoryRequest(pair, prefs, start + 7200000, id);
+  assert.equal(request.start, from);
+  assert.equal(request.end, start / 1000 + 7200);
+});
+test("requested start and end are whitespace anchors, never fabricated zero-return points", () => {
+  const m = pairChartModel(
+    pair,
+    [row(31)],
+    [],
+    pairCurveEvaluator(pair, { fills, funding: [] }),
+    req,
+  );
+  assert.deepEqual(m.series[2][0], { time: req.start });
+  assert.deepEqual(m.series[2].at(-1), { time: req.end });
+  assert.equal(m.rows.length, 1);
+  assert.notEqual(m.rows[0].value, 0);
+});
+
+test("bar and candle styles persist with standard candle intervals", () => {
+  for (const chartType of ["line", "bars", "candles"]) {
+    for (const sampling of [60, 300, 3600]) {
+      const p = pairViewPreferences({ chartType, sampling });
+      assert.deepEqual(pairViewPreferences(JSON.parse(JSON.stringify(p))), p);
+      assert.equal(p.chartType, chartType);
+      assert.equal(p.sampling, sampling);
+    }
+  }
+  assert.equal(pairViewPreferences({ chartType: "invalid" }).chartType, "line");
+});
+test("OHLC uses all observed P&L points; total extremes are not sums of leg extremes", () => {
+  const observations = [row(1, 110, 200), row(16, 100, 180), row(31, 105, 190)];
+  const request = {
+    ...req,
+    interval: 60,
+    observationInterval: 15,
+    chartType: "bars",
+  };
+  const m = pairChartModel(
+    pair,
+    observations,
+    [],
+    pairCurveEvaluator(pair, { fills, funding: [] }),
+    request,
+  );
+  const candle = m.rows[0];
+  assert.deepEqual(candle.ohlc.valueA, {
+    open: 99,
+    high: 99,
+    low: -1,
+    close: 49,
+  });
+  assert.deepEqual(candle.ohlc.valueB, {
+    open: -1,
+    high: 99,
+    low: -1,
+    close: 49,
+  });
+  assert.deepEqual(candle.ohlc.value, {
+    open: 98,
+    high: 98,
+    low: 98,
+    close: 98,
+  });
+  assert.notEqual(
+    candle.ohlc.value.high,
+    candle.ohlc.valueA.high + candle.ohlc.valueB.high,
+  );
+  assert.equal(
+    m.series[2].find((p) => p.open !== undefined).time,
+    start / 1000,
+  );
+});
+test("5m and 1h bars align to UTC bucket starts and update the forming close", () => {
+  for (const interval of [300, 3600]) {
+    const m = pairChartModel(
+      pair,
+      [row(1), row(61, 112, 180)],
+      [row(121, 111, 180)],
+      pairCurveEvaluator(pair, { fills, funding: [] }),
+      { ...req, end: start / 1000 + 150, interval, chartType: "candles" },
+    );
+    assert.equal(m.last.time % interval, 0);
+    assert.equal(m.last.ohlc.value.close, 208);
+    assert.equal(m.last.ohlc.value.high, 218);
+    assert.equal(m.last.asOf, start / 1000 + 121);
+    assert.equal(m.last.partial, true);
+  }
+});
+test("missing candle observations never manufacture OHLC zeroes or a stale close", () => {
+  const m = pairChartModel(
+    pair,
+    [row(1), row(31, null, 180)],
+    [],
+    pairCurveEvaluator(pair, { fills, funding: [] }),
+    { ...req, interval: 60, chartType: "bars" },
+  );
+  assert.equal(m.rows[0].ohlc.value, undefined);
+  assert.equal(m.rows[0].value, undefined);
+  assert.ok(m.series[2].every((point) => point.open === undefined));
+});
+test("raw history stays finer than the displayed candle interval", () => {
+  const r = pairHistoryRequest(pair, { sampling: 3600 }, start + 6 * 3600000);
+  assert.equal(r.interval, 3600);
+  assert.equal(r.observationInterval, 15);
+});
+
+test("horizontal zoom scales the time span substantially and holds the cursor anchor", () => {
+  const range = { from: 1000, to: 2000 }, z = zoomPairRange(range, 0.5, 0.25);
+  assert.equal(z.to - z.from, 500);
+  assert.equal(z.from + 500 * .25, 1250);
+  const wheel = zoomPairRange(range, pairWheelZoomFactor(-120), .5);
+  assert.ok((wheel.to - wheel.from) < 650);
+  assert.ok(pairWheelZoomFactor(120) > 1.5);
+});
+test("small pinches zoom more strongly and support moving the midpoint", () => {
+  const range = { from: 1000, to: 2000 },
+    z = zoomPairRange(range, (100 / 120) ** 3, .5, .6);
+  assert.ok(z.to - z.from < 600);
+  assert.ok(Math.abs(z.from + (z.to - z.from) * .6 - 1500) < 1e-9);
+  assert.equal(zoomPairRange(range, -1), null);
+  assert.equal(
+    zoomPairRange(range, .0001).to - zoomPairRange(range, .0001).from,
+    15,
+  );
+});
+
+test("zooming out adds empty time buckets without inventing values", () => {
+  const data = [{ time: 60, value: 1 }, { time: 120, value: 2 }],
+    plot = pairPlotData(data, 60, { from: 0, to: 240 });
+  assert.deepEqual(plot, [
+    { time: 0 },
+    { time: 60, value: 1 },
+    { time: 120, value: 2 },
+    { time: 180 },
+    { time: 240 },
+  ]);
+  assert.equal(
+    pairPlotData(data, 60, { from: 0, to: 400 * 86400 }).filter((point) =>
+      point.value !== undefined
+    ).length,
+    2,
+  );
+});

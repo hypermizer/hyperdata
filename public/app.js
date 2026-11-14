@@ -17,12 +17,12 @@ import {
 } from "./lib/hyperliquid.js?v=20261110-marks";
 import { getAssetMarketCatalog } from "./lib/market-catalog.js?v=20261110-charts3";
 import { createChartGrid } from "./charts.js?v=20261110-charts3";
-import { createPairView } from "./pair.js?v=20261114-pair2";
+import { createPairView } from "./pair.js?v=20261114-pair3";
 import { fetchAssetFundamentals } from "./lib/fundamentals.js?v=20260801";
 import { fetchAssetNews } from "./lib/news.js?v=20260801-ranked";
 import { createWatchlistClient } from "./lib/supabase.js?v=20261110-charts3";
 import { deriveStreamHealth } from "./lib/stream-health.js?v=20260720-stream";
-import { parseRoute, routeFor } from "./lib/routes.js?v=20261114-pair2";
+import { parseRoute, routeFor } from "./lib/routes.js?v=20261114-pair3";
 
 const UTC_MINUTE_FORMATTER = new Intl.DateTimeFormat("en-US", {
   month: "short",

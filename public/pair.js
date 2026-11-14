@@ -1,6 +1,6 @@
-import { AssetPicker } from "./asset-picker.js?v=20261114-pair2";
-import { createPairMonitor } from "./pair-monitor.js?v=20261114-pair2";
-import { pairViewPreferences } from "./lib/pair-chart.js?v=20261114-pair2";
+import { AssetPicker } from "./asset-picker.js?v=20261114-pair3";
+import { createPairMonitor } from "./pair-monitor.js?v=20261114-pair3";
+import { pairViewPreferences } from "./lib/pair-chart.js?v=20261114-pair3";
 const CACHE = "hyperdata.pair.view.v2";
 export function createPairView({ client, getCatalog }) {
   const $ = (id) => document.getElementById("pair-" + id),
