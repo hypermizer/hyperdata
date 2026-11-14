@@ -15,6 +15,14 @@ const dollars = (v) =>
       maximumFractionDigits: 2,
     }).format(v)
     : "—";
+const markPrice = (value) =>
+  value == null || !Number.isFinite(Number(value))
+    ? "—"
+    : new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+      maximumSignificantDigits: 8,
+    }).format(Number(value));
 const intervalLabel = (seconds) =>
   seconds % 86400 === 0
     ? `${seconds / 86400}d`
@@ -130,9 +138,7 @@ export function createPairPnlChart({ client, getSettings, updateSettings }) {
         ? row?.priceB
         : null;
       cell.textContent = `${name} ${dollars(row?.[key])}${
-        key !== "value"
-          ? ` P&L · MARK ${dollars(mark == null ? undefined : Number(mark))}`
-          : ""
+        key !== "value" ? ` P&L · MARK ${markPrice(mark)}` : ""
       }`;
       const ohlc = row?.ohlc?.[key];
       if (ohlc && getSettings().chartType !== "line") {
