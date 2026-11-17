@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyAssetAnalyticsRows, earliestIsoTimestamp, recordLivePricePoint } from "../public/lib/asset-analytics.js";
+import { applyAssetAnalyticsRows, applyMarkReferenceSnapshot, earliestIsoTimestamp, markReferenceNotice, missingMarkReferenceDetail, recordLivePricePoint } from "../public/lib/asset-analytics.js";
 
 test("a bulk analytics response hydrates every asset without replacing newer live points", () => {
   const averageVolumes = new Map();
@@ -90,4 +90,34 @@ test("canonical mark references replace old snapshots and reject trade/oracle su
  assert.throws(()=>applyMarkReferenceSnapshot({...snapshot,rows:[{asset:'BTC',mark_history:[{time:now-300000,price:999,source:'trade_candle'}]}]},histories),/Unverified/);
  applyMarkReferenceSnapshot({asOf:snapshot.asOf,rows:[{asset:'BTC',mark_history:[{time:now-299000,price:'101',source:'hyperliquid_mark'}]}]},histories);
  assert.equal(histories.get('BTC').length,1);assert.equal(histories.get('BTC')[0].price,101);
+});
+
+test("verified missing history stays explicit without inventing a reference or a runtime warning", () => {
+  const now=Date.now(),histories=new Map(),horizons=[5,10,30,60,360,1440];
+  const snapshot={asOf:new Date(now).toISOString(),rows:[{asset:"io:INTC",mark_history:horizons.map(horizon=>({horizon,time:now-horizon*60000,price:"53.8",source:"hyperliquid_mark"})),missing_references:[{horizon:10080,status:"unavailable",checkedAt:new Date(now-60000).toISOString(),retryAt:new Date(now+3540000).toISOString()}]}]};
+  const applied=applyMarkReferenceSnapshot(snapshot,histories);
+  assert.equal(histories.get("io:INTC").length,6);
+  assert.equal(applied.missing,1);
+  assert.equal(applied.unavailable,1);
+  assert.equal(applied.recovering,0);
+  assert.deepEqual(markReferenceNotice(applied,now),{detail:" · 1 DOT: NO HISTORICAL DATA",warning:false});
+  const detail=missingMarkReferenceDetail("1w",applied.missingReferences.get("io:INTC").get(10080),now);
+  assert.match(detail,/No historical mark data/);
+  assert.match(detail,/Next retry .* UTC/);
+  assert.equal(markReferenceNotice(applied,now+61000).warning,true);
+  const broken=structuredClone(snapshot);
+  broken.rows[0].missing_references[0].checkedAt=null;
+  assert.throws(()=>applyMarkReferenceSnapshot(broken,histories),/Unverified/);
+  broken.rows[0].missing_references[0].status="recovering";
+  const retrying=applyMarkReferenceSnapshot(broken,histories);
+  assert.equal(markReferenceNotice(retrying,now).warning,true);
+  assert.equal(retrying.unavailable,0);
+  assert.match(missingMarkReferenceDetail("1w",retrying.missingReferences.get("io:INTC").get(10080)),/Recovery retries/);
+  const repaired=structuredClone(snapshot);
+  repaired.rows[0].mark_history.push({horizon:10080,time:now-604800000,price:"50",source:"0xarchive_mark"});
+  repaired.rows[0].missing_references=[];
+  const ready=applyMarkReferenceSnapshot(repaired,histories);
+  assert.equal(ready.missing,0);
+  assert.equal(ready.missingReferences.get("io:INTC").size,0);
+  assert.deepEqual(markReferenceNotice(ready,now),{detail:"",warning:false});
 });

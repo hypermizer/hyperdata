@@ -4,7 +4,7 @@ import { createAssetChart } from "./asset-chart.js?v=20261109-owner";
 import { createAssetLiquidations } from "./asset-liquidations.js?v=20261109-owner";
 import { alertDeliverySummary, displayRule, listenerHealth, priceStreamHealth, normalizeAlertRuleInput } from "./lib/alert-rules.js?v=20261110-charts3";
 import { ASSET_CATEGORY_TABS, calculateDailyVolatility, calculateHourlyRsi, displayAssetSymbol, filterAssets, formatFundingApr, formatMaxLeverage, hydrateAssetUniverse, isNewAsset, nextColumnSort, sortAssets, unseenNewAssetIds } from "./lib/assets.js?v=20261113-dot-sort";
-import { applyAssetAnalyticsRows, applyMarkReferenceSnapshot, recordLivePricePoint } from "./lib/asset-analytics.js?v=20261110-marks";
+import { applyAssetAnalyticsRows, applyMarkReferenceSnapshot, markReferenceNotice, missingMarkReferenceDetail, recordLivePricePoint } from "./lib/asset-analytics.js?v=20261117-dot-availability";
 import {
   applyLiveMarketContext,
   buildPriceChangeSignals,
@@ -71,6 +71,8 @@ const state = {
   dotReferencesLoading: false,
   dotReferenceAsOf: 0,
   dotReferenceMissing: 0,
+  dotReferenceUnavailable: 0,
+  dotMissingReferences: new Map(),
   dotVolatility: new Map(),
   supabase: createWatchlistClient(APP_CONFIG),
   stream: null,
@@ -406,7 +408,9 @@ async function loadDotReferences(){
     const applied=applyMarkReferenceSnapshot(data,state.markHistories);
     state.dotReferenceAsOf=applied.asOf;
     state.dotVolatility=new Map(data.rows.map(row=>[row.asset,Number(row.five_minute_volatility)]));
-    state.dotReferenceMissing=data.rows.reduce((n,row)=>n+Math.max(0,7-row.mark_history.length),0);
+    state.dotReferenceMissing=applied.missing;
+    state.dotReferenceUnavailable=applied.unavailable;
+    state.dotMissingReferences=applied.missingReferences;
     renderConnectionStatus();
     if(state.catalog.length)scheduleMarketRender();
   }catch(error){console.warn("Mark references are retrying",error);}
@@ -568,7 +572,7 @@ function renderPriceSignals(market) {
   );
   const dots = signals
     .map((signal) => {
-      const detail = formatDotDetail(signal);
+      const detail = formatDotDetail(signal, market.id);
       const isOpen = state.openDot?.asset === market.id && state.openDot?.label === signal.label;
       return `<span class="signal-slot"><button class="signal-dot-button${isOpen ? " is-open" : ""}" type="button" data-asset="${escapeHtml(market.id)}" data-label="${escapeHtml(signal.label)}" aria-label="${escapeHtml(detail)}" aria-expanded="${isOpen}"><span class="change-dot ${signal.direction} ${signal.intensity}"></span><span class="dot-tooltip" role="tooltip">${escapeHtml(detail)}</span></button></span>`;
     })
@@ -1011,14 +1015,12 @@ function renderConnectionStatus(detail = "") {
     lastMessageAt: state.streamMessageAt,
     detail,
   });
-  const referenceDetail=!state.dotReferenceAsOf ? " · LOADING REFERENCES"
-    : Date.now()-state.dotReferenceAsOf>60000 ? " · REFERENCES STALE — RETRYING"
-    : state.dotReferenceMissing ? ` · ${state.dotReferenceMissing} REFERENCES RECOVERING` : "";
-  const label=health.label+referenceDetail;
+  const reference=markReferenceNotice({asOf:state.dotReferenceAsOf,missing:state.dotReferenceMissing,unavailable:state.dotReferenceUnavailable});
+  const label=health.label+reference.detail;
   if (elements.connectionLabel.textContent !== label) {
     elements.connectionLabel.textContent = label;
   }
-  const tone=referenceDetail ? "warning" : health.tone;
+  const tone=reference.warning ? "warning" : health.tone;
   if (elements.connectionLabel.className !== tone) {
     elements.connectionLabel.className = tone;
   }
@@ -1127,9 +1129,10 @@ function recordLivePrice(asset, price, now = Date.now()) {
   state.priceHistories.set(asset, recordLivePricePoint(state.priceHistories.get(asset), price, now));
 }
 
-function formatDotDetail({ label, referencePrice, changePercent, referenceTime }) {
+function formatDotDetail({ label, referencePrice, changePercent, referenceTime }, asset) {
   if (referencePrice === null || changePercent === null) {
-    return `${label.toUpperCase()} reference unavailable`;
+    const horizon={"1w":10080,"1d":1440,"6h":360,"1h":60,"30m":30,"10m":10,"5m":5}[label];
+    return missingMarkReferenceDetail(label,state.dotMissingReferences.get(asset)?.get(horizon));
   }
   return `${label.toUpperCase()} mark reference ${formatPrice(referencePrice)}${referenceTime ? ` · ${new Date(referenceTime).toISOString().replace("T"," ").replace(".000Z"," UTC")}` : ""} · ${formatPercent(changePercent)}`;
 }

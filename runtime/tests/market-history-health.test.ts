@@ -23,7 +23,7 @@ Deno.test("market history health requires every expected asset and fresh persist
   ) assertEquals(marketHistoryFresh(bad, now), false);
 });
 
-Deno.test("reference health requires all seven windows on every asset and a recent audit", async () => {
+Deno.test("reference health requires every window accounted for and a recent audit", async () => {
   const { referenceCoverageFresh } = await import("../core-health.ts");
   const now = Date.now();
   const good = {
@@ -39,8 +39,13 @@ Deno.test("reference health requires all seven windows on every asset and a rece
       { ...good, ready: 2442, missing: 1 },
       { ...good, total: 2442 },
       { ...good, assets: 0 },
+      { ...good, ready: 2442, missing: 1, unavailable: 0, recovering: 1 },
+      { ...good, ready: 2442, missing: 1, unavailable: 1, recovering: 1 },
+      { ...good, unavailable: -1 },
+      { ...good, oldestCheck: new Date(now + 10000).toISOString() },
       { ...good, oldestCheck: new Date(now - 70000).toISOString() },
       null,
     ]
   ) assertEquals(referenceCoverageFresh(bad, now), false);
+  assertEquals(referenceCoverageFresh({ ...good, ready: 2442, missing: 1, unavailable: 1, recovering: 0 }, now), true);
 });

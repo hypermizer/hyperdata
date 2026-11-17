@@ -87,16 +87,28 @@ export function referenceCoverageFresh(
       total?: number;
       ready?: number;
       missing?: number;
+      unavailable?: number;
+      recovering?: number;
       oldestCheck?: string;
     }
     | null
     | undefined,
   now = Date.now(),
 ) {
+  const unavailable = coverage?.unavailable ?? 0;
+  // Fresh, range-checked evidence of an empty upstream result is a data limit,
+  // not a collector outage. SQL expires that evidence after two hours; unknown
+  // gaps, provider errors, and stale audits must still fail readiness.
   return Boolean(
     coverage && Number(coverage.assets) > 0 &&
       Number(coverage.total) === Number(coverage.assets) * 7 &&
-      coverage.ready === coverage.total && coverage.missing === 0 &&
+      Number.isInteger(coverage.ready) && Number(coverage.ready) >= 0 &&
+      Number.isInteger(coverage.missing) && Number(coverage.missing) >= 0 &&
+      Number.isInteger(unavailable) && unavailable >= 0 &&
+      Number(coverage.ready) + Number(coverage.missing) === coverage.total &&
+      coverage.missing === unavailable &&
+      (coverage.recovering ?? 0) === 0 &&
+      now - Date.parse(coverage.oldestCheck ?? "") >= -5000 &&
       now - Date.parse(coverage.oldestCheck ?? "") < 60000,
   );
 }
