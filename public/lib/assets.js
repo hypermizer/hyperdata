@@ -1,4 +1,4 @@
-import { priceChangeForWindow } from "./hyperliquid.js?v=20260810-supabase-dots";
+import { priceChangeForWindow } from "./hyperliquid.js?v=20261117-dot-availability2";
 
 export function displayAssetSymbol(asset) {
   return String(asset?.symbol ?? asset?.id ?? "").replace(/^[^:]+:/, "");

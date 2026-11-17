@@ -3,8 +3,8 @@ import { createAlertRuntimeClient } from "./lib/alert-client.js?v=20261109-owner
 import { createAssetChart } from "./asset-chart.js?v=20261109-owner";
 import { createAssetLiquidations } from "./asset-liquidations.js?v=20261109-owner";
 import { alertDeliverySummary, displayRule, listenerHealth, priceStreamHealth, normalizeAlertRuleInput } from "./lib/alert-rules.js?v=20261110-charts3";
-import { ASSET_CATEGORY_TABS, calculateDailyVolatility, calculateHourlyRsi, displayAssetSymbol, filterAssets, formatFundingApr, formatMaxLeverage, hydrateAssetUniverse, isNewAsset, nextColumnSort, sortAssets, unseenNewAssetIds } from "./lib/assets.js?v=20261113-dot-sort";
-import { applyAssetAnalyticsRows, applyMarkReferenceSnapshot, markReferenceNotice, missingMarkReferenceDetail, recordLivePricePoint } from "./lib/asset-analytics.js?v=20261117-dot-availability";
+import { ASSET_CATEGORY_TABS, calculateDailyVolatility, calculateHourlyRsi, displayAssetSymbol, filterAssets, formatFundingApr, formatMaxLeverage, hydrateAssetUniverse, isNewAsset, nextColumnSort, sortAssets, unseenNewAssetIds } from "./lib/assets.js?v=20261117-dot-availability2";
+import { applyAssetAnalyticsRows, applyMarkReferenceSnapshot, markReferenceNotice, missingMarkReferenceDetail, recordLivePricePoint } from "./lib/asset-analytics.js?v=20261117-dot-availability2";
 import {
   applyLiveMarketContext,
   buildPriceChangeSignals,
@@ -14,7 +14,7 @@ import {
   MAX_CANDLE_BARS,
   mergeLiveCandle,
   normalizeCandle,
-} from "./lib/hyperliquid.js?v=20261110-marks";
+} from "./lib/hyperliquid.js?v=20261117-dot-availability2";
 import { getAssetMarketCatalog } from "./lib/market-catalog.js?v=20261110-charts3";
 import { createChartGrid } from "./charts.js?v=20261110-charts3";
 import { createPairView } from "./pair.js?v=20261114-pair3";

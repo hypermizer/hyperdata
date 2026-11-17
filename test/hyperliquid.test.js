@@ -264,6 +264,20 @@ test("normalizeCandle and mergeLiveCandle replace or append exact streamed bars"
   assert.strictEqual(mergeLiveCandle(candles, { ...current, time: current.time - 1 }), candles);
 });
 
+test("canonical dots never borrow another horizon or accept an expired reference", () => {
+  const now=Date.now();
+  const points=[
+    {time:now-604800000-180000,price:90,horizon:10080},
+    {time:now-600000,price:100,horizon:10},
+  ];
+  const signals=buildPriceChangeSignals(110,points,now);
+  assert.equal(signals.find(s=>s.label==="1w").referencePrice,null);
+  assert.equal(signals.find(s=>s.label==="10m").changePercent,10);
+  assert.equal(signals.find(s=>s.label==="5m").referencePrice,null);
+  points.push({time:now-300000,price:105,horizon:5});
+  assert.equal(buildPriceChangeSignals(110,points,now).find(s=>s.label==="5m").referencePrice,105);
+});
+
 test("buildPriceChangeSignals returns ordered changes across all seven intervals", () => {
   const now = Date.UTC(2026, 6, 17, 12);
   const signals = buildPriceChangeSignals(120, [

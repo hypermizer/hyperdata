@@ -372,10 +372,12 @@ export function buildPriceChangeSignals(markPrice, points, now = Date.now(), vol
 export function priceChangeForWindow(markPrice, points, milliseconds, now = Date.now()) {
   if (!Number.isFinite(markPrice) || markPrice <= 0 || !Number.isFinite(milliseconds) || milliseconds <= 0) return null;
   const targetTime = Number(now) - milliseconds;
-  const tolerance = milliseconds > 24 * ONE_HOUR_MS
+  const canonical = points.some(point => point.horizon !== undefined);
+  const references = canonical ? points.filter(point => point.horizon === milliseconds / 60_000) : points;
+  const tolerance = canonical ? 120_000 : milliseconds > 24 * ONE_HOUR_MS
     ? HOURLY_REFERENCE_TOLERANCE_MS
     : RECENT_REFERENCE_TOLERANCE_MS;
-  const previous = latestPointAtOrBefore(points, targetTime, tolerance);
+  const previous = latestPointAtOrBefore(references, targetTime, tolerance);
   if (!previous) return null;
   return {
     changePercent: ((markPrice - previous.price) / previous.price) * 100,

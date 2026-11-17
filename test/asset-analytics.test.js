@@ -97,6 +97,7 @@ test("verified missing history stays explicit without inventing a reference or a
   const snapshot={asOf:new Date(now).toISOString(),rows:[{asset:"io:INTC",mark_history:horizons.map(horizon=>({horizon,time:now-horizon*60000,price:"53.8",source:"hyperliquid_mark"})),missing_references:[{horizon:10080,status:"unavailable",checkedAt:new Date(now-60000).toISOString(),retryAt:new Date(now+3540000).toISOString()}]}]};
   const applied=applyMarkReferenceSnapshot(snapshot,histories);
   assert.equal(histories.get("io:INTC").length,6);
+  assert.equal(histories.get("io:INTC").at(-1).horizon,5);
   assert.equal(applied.missing,1);
   assert.equal(applied.unavailable,1);
   assert.equal(applied.recovering,0);
@@ -104,6 +105,9 @@ test("verified missing history stays explicit without inventing a reference or a
   const detail=missingMarkReferenceDetail("1w",applied.missingReferences.get("io:INTC").get(10080),now);
   assert.match(detail,/No historical mark data/);
   assert.match(detail,/Next retry .* UTC/);
+  const newerEvidence=structuredClone(snapshot);
+  newerEvidence.rows[0].missing_references[0].checkedAt=new Date(now+15000).toISOString();
+  assert.equal(applyMarkReferenceSnapshot(newerEvidence,new Map()).unavailable,1);
   assert.equal(markReferenceNotice(applied,now+61000).warning,true);
   const broken=structuredClone(snapshot);
   broken.rows[0].missing_references[0].checkedAt=null;

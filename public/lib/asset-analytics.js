@@ -56,7 +56,7 @@ export function applyMarkReferenceSnapshot(snapshot, histories) {
   for(const row of snapshot.rows){
     if(typeof row.asset!=="string"||!Array.isArray(row.mark_history))throw new Error("Invalid mark reference asset");
     if(row.five_minute_volatility!==undefined&&(!Number.isFinite(Number(row.five_minute_volatility))||Number(row.five_minute_volatility)<0))throw new Error("Invalid mark volatility");
-    const points=row.mark_history.map(point=>({time:Number(point.time),price:Number(point.price),source:point.source}));
+    const points=row.mark_history.map(point=>({time:Number(point.time),price:Number(point.price),source:point.source,...(point.horizon===undefined?{}:{horizon:Number(point.horizon)})}));
     if(points.some(p=>!Number.isFinite(p.time)||p.time>asOf||!Number.isFinite(p.price)||p.price<=0||!["hyperliquid_mark","0xarchive_mark"].includes(p.source)))throw new Error("Unverified mark reference");
     if(staged.has(row.asset))throw new Error("Duplicate mark reference asset");
     const gaps=new Map();
@@ -67,7 +67,8 @@ export function applyMarkReferenceSnapshot(snapshot, histories) {
       for(const gap of row.missing_references){
         const horizon=Number(gap.horizon),checkedAt=Date.parse(gap.checkedAt),retryAt=Date.parse(gap.retryAt);
         if(!horizons.includes(horizon)||ready.has(horizon)||gaps.has(horizon)||!["unavailable","recovering"].includes(gap.status))throw new Error("Invalid missing mark reference");
-        if(gap.status==="unavailable"&&(!Number.isFinite(checkedAt)||checkedAt>asOf+5000||asOf-checkedAt>7200000))throw new Error("Unverified mark availability");
+        // A completed archive request can be newer than the last 15-second audit.
+        if(gap.status==="unavailable"&&(!Number.isFinite(checkedAt)||checkedAt>asOf+60000||asOf-checkedAt>7200000))throw new Error("Unverified mark availability");
         gaps.set(horizon,{status:gap.status,checkedAt:Number.isFinite(checkedAt)?checkedAt:null,retryAt:Number.isFinite(retryAt)?retryAt:null});
       }
       if(ready.size+gaps.size!==7)throw new Error("Incomplete mark availability");
