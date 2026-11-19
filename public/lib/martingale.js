@@ -93,6 +93,10 @@ export function normalizeMartingaleMarket(market) {
     !market || !Number.isInteger(market.sizeDecimals) ||
     market.sizeDecimals < 0 || market.sizeDecimals > 8
   ) throw Error("Verified asset size precision is unavailable.");
+  if (
+    market.maxLeverage !== undefined &&
+    (!Number.isInteger(market.maxLeverage) || market.maxLeverage < 1)
+  ) throw Error("Verified asset leverage is unavailable.");
   const tiers = (market.marginTiers ?? []).map((tier) => ({
     lowerBound: Number(tier.lowerBound),
     maxLeverage: Number(tier.maxLeverage),
@@ -258,9 +262,12 @@ function createEngine(settings, market, entryPrice) {
     if (!quantity.gt(0) || notional.lt(10)) {
       reason = "Order is below Hyperliquid's $10 minimum after size rounding.";
     }
-    if (s.leverage > tier.maxLeverage) {
-      reason =
-        `This position size allows at most ${tier.maxLeverage}× leverage.`;
+    const maximum = Math.min(
+      tier.maxLeverage,
+      m.maxLeverage ?? tier.maxLeverage,
+    );
+    if (s.leverage > maximum) {
+      reason = `This position size allows at most ${maximum}× leverage.`;
     }
     const newPnl = newQuantity.times(direction).times(
       D(price).minus(newCost.div(newQuantity.isZero() ? 1 : newQuantity)),

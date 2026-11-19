@@ -136,6 +136,10 @@ test("maintenance tiers are selected at liquidation notional and order size resp
     () => projectMartingale({ ...config, leverage: 20 }, tiers, 100),
     /at most 10/,
   );
+  assert.throws(
+    () => projectMartingale(config, { ...market, maxLeverage: 5 }, 100),
+    /at most 5/,
+  );
 });
 test("fees, slippage, size precision and net break-even reconcile", () => {
   const r = simulateMartingale(

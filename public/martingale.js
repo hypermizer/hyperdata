@@ -1,13 +1,13 @@
-import { AssetPicker } from "./asset-picker.js?v=20261119-martingale1";
+import { AssetPicker } from "./asset-picker.js?v=20261119-martingale2";
 import {
   MARTINGALE_DEFAULTS,
   martingaleSettings,
   simulateMartingale,
-} from "./lib/martingale.js?v=20261119-martingale1";
+} from "./lib/martingale.js?v=20261119-martingale2";
 import {
   fetchMartingaleHistory,
   martingaleMarketMetadata,
-} from "./lib/martingale-history.js?v=20261119-martingale1";
+} from "./lib/martingale-history.js?v=20261119-martingale2";
 
 const CACHE = "hyperdata.martingale.v1";
 const escape = (value) =>

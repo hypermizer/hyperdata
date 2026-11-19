@@ -18,12 +18,12 @@ import {
 import { getAssetMarketCatalog } from "./lib/market-catalog.js?v=20261110-charts3";
 import { createChartGrid } from "./charts.js?v=20261110-charts3";
 import { createPairView } from "./pair.js?v=20261114-pair3";
-import { createMartingaleView } from "./martingale.js?v=20261119-martingale1";
+import { createMartingaleView } from "./martingale.js?v=20261119-martingale2";
 import { fetchAssetFundamentals } from "./lib/fundamentals.js?v=20260801";
 import { fetchAssetNews } from "./lib/news.js?v=20260801-ranked";
 import { createWatchlistClient } from "./lib/supabase.js?v=20261110-charts3";
 import { deriveStreamHealth } from "./lib/stream-health.js?v=20260720-stream";
-import { parseRoute, routeFor } from "./lib/routes.js?v=20261119-martingale1";
+import { parseRoute, routeFor } from "./lib/routes.js?v=20261119-martingale2";
 
 const UTC_MINUTE_FORMATTER = new Intl.DateTimeFormat("en-US", {
   month: "short",
