@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#101214" />
     <title>HYPERDATA</title>
     <link rel="icon" href="./favicon.svg?v=20260718-listener" type="image/svg+xml" />
-    <link rel="stylesheet" href="./styles.css?v=20261114-pair3" />
+    <link rel="stylesheet" href="./styles.css?v=20261119-martingale1" />
   </head>
   <body>
     <main>
@@ -22,6 +22,7 @@
             <a id="watchlist-tab" href="#/watchlist" role="tab" aria-selected="true" aria-controls="watchlist-view" data-tab="watchlist">ASSETS</a>
             <a id="charts-tab" href="#/charts" role="tab" aria-selected="false" aria-controls="charts-view" data-tab="charts">CHARTS</a>
             <a id="pair-tab" href="#/pair" role="tab" aria-selected="false" aria-controls="pair-view" data-tab="pair">PAIR</a>
+            <a id="martingale-tab" href="#/martingale" role="tab" aria-selected="false" aria-controls="martingale-view" data-tab="martingale">MARTINGALE</a>
             <a id="alerts-tab" href="#/alerts" role="tab" aria-selected="false" aria-controls="alerts-view" data-tab="alerts">Alerts</a>
             <a id="audio-tab" href="#/audio" role="tab" aria-selected="false" aria-controls="audio-view" data-tab="audio">Audio</a>
             <a id="analysis-tab" href="#/analysis/trade-log" role="tab" aria-selected="false" aria-controls="analysis-view" data-tab="analysis">Analysis</a>
@@ -96,6 +97,8 @@
         <p id="charts-note" class="hint charts-note">Shared controls apply to every chart. Longer history requires wider candles. Drag a header to reorder; use its arrow buttons on touch or keyboard. Scroll the grid for more watched assets.</p>
         <div id="charts-grid" class="charts-grid"></div>
       </section>
+
+      <section id="martingale-view" role="tabpanel" aria-labelledby="martingale-tab" hidden></section>
 
       <section id="pair-view" role="tabpanel" aria-labelledby="pair-tab" hidden>
         <div class="section-header"><div class="section-title"><h2>PAIR</h2><span class="hint">POSITION P&amp;L · EXPOSURE · RISK</span></div><span id="pair-save-status" class="hint" role="status"></span></div>
@@ -484,7 +487,7 @@
     </dialog>
     <script type="module" src="./transient-messages.js?v=20260801"></script>
     <script src="./vendor/lightweight-charts.standalone.production.js?v=5.2.0"></script>
-    <script type="module" src="./app.js?v=20261117-dot-availability2"></script>
+    <script type="module" src="./app.js?v=20261119-martingale1"></script>
     <script type="module" src="./audio.js?v=20261110-charts3"></script>
     <script type="module" src="./paper.js?v=20261110-charts3"></script>
     <script type="module" src="./trade-log.js?v=20261110-charts3"></script>

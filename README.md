@@ -58,6 +58,8 @@ Deploy the direct alert runtime with `bash scripts/deploy-alert-runtime.sh` and 
 
 The application backend uses a private Unix-socket PostgREST service and local function handlers. Hosted functions and production Supabase workflows are removed, all hosted schedules are disabled, and the former Data API exposes only an empty retirement schema. The former database remains fenced as a rollback archive because its paid plan does not permit pausing. Public GitHub Pages serves only a retirement notice. See [local data operations](docs/local-data.md) for the migration audit, deployment, backups, and recovery.
 
+The **MARTINGALE** view plans a leveraged position with configurable drawdown adds, a cash budget, and historical price/P&L charts. It shows weighted entry, net break-even, margin repair, and liquidation estimates at each stage. Plans save privately on the server. See the [planner model and validation](docs/martingale.md).
+
 ## Local development
 
 ```bash

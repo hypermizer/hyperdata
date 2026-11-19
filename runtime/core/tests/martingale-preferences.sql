@@ -1,0 +1,18 @@
+begin;
+select plan(7);
+select ok(not has_table_privilege('anon','martingale_view_preferences','SELECT'),'planner settings are not public');
+select ok(not has_table_privilege('service_role','martingale_view_preferences','UPDATE'),'runtime workers cannot rewrite the plan');
+insert into auth.users(id,email) values('00000000-0000-0000-0000-000000000321','jasonblick@zohomail.com');
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000321","email":"jasonblick@zohomail.com"}',true);
+insert into martingale_view_preferences(user_id,settings) values('00000000-0000-0000-0000-000000000321','{"asset":"xyz:NVDA","margin":100,"leverage":10,"steps":[{"drawdown":20,"margin":200}]}');
+select is((select settings->>'asset' from martingale_view_preferences),'xyz:NVDA','owner can save and restore a venue-specific asset');
+update martingale_view_preferences set settings=jsonb_set(settings,'{steps,0,margin}','350');
+select is((select settings->'steps'->0->>'margin' from martingale_view_preferences),'350','custom add amounts persist');
+select throws_ok($$insert into martingale_view_preferences(user_id,settings) values('00000000-0000-0000-0000-000000000322','{}')$$,'42501',null,'owner cannot write preferences for another identity');
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000322","email":"someone-else@example.com"}',true);
+select is((select count(*)::integer from martingale_view_preferences),0,'another identity cannot read the owner plan');
+reset role;
+select throws_ok($$insert into martingale_view_preferences(user_id,settings) values('00000000-0000-0000-0000-000000000321','[]') on conflict(user_id) do update set settings=excluded.settings$$,'23514',null,'invalid settings shape is rejected');
+select * from finish();
+rollback;

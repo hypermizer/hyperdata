@@ -80,6 +80,18 @@ Deno.test("local REST preserves RLS, financial RPCs, empty DELETE, and forged-to
   assertEquals((await r.json()).length, 1);
 });
 
+Deno.test("martingale plans persist privately with custom adds and historical start", async () => {
+  const settings={asset:"xyz:NVDA",margin:100,leverage:10,start:Date.UTC(2026,8,1),steps:[{drawdown:20,margin:250}],range:{from:1790000000,to:1790100000}};
+  let r=await call("martingale_view_preferences",token,"POST",{user_id:owner,settings});
+  assertEquals(r.status,201);await r.body?.cancel();
+  r=await call("martingale_view_preferences?user_id=eq."+owner,token);
+  assertEquals((await r.json())[0].settings,settings);
+  const stranger=await signLocalToken(secret,{role:"authenticated",sub:"00000000-0000-0000-0000-000000000778",email:"someone-else@example.com"});
+  r=await call("martingale_view_preferences",stranger);assertEquals(await r.json(),[]);
+  r=await call("martingale_view_preferences",stranger,"POST",{user_id:owner,settings});
+  assertEquals(r.status,403);await r.body?.cancel();
+});
+
 Deno.test("chart preferences persist through REST and are isolated to the owner", async () => {
   const settings = {
     interval: "5m",

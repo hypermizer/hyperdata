@@ -935,3 +935,63 @@ main.pair-open{max-width:none;width:100%;padding-left:30px;padding-right:30px}.p
 #pair-view [hidden]{display:none!important}
 
 #pair-pnl-chart{touch-action:none;overscroll-behavior:contain}#pair-pnl-zoom-in,#pair-pnl-zoom-out{font-size:20px;min-width:44px;min-height:44px;line-height:1}
+
+/* MARTINGALE */
+#martingale-view { --line:#34383d;--muted:#a8afb7;--negative:#ff4d5d;--panel:#141719; }
+main.martingale-open { max-width:1700px;width:100%;padding-left:24px;padding-right:24px; }
+.martingale-setup { display:grid;grid-template-columns:minmax(170px,1.4fr) .7fr 1.6fr .7fr 1fr .7fr 1.2fr;gap:14px;align-items:end; }
+.martingale-setup label,.martingale-plan label { display:flex;flex-direction:column;gap:6px;font-size:11px;letter-spacing:.05em;color:var(--muted); }
+.martingale-setup input,.martingale-setup select,.martingale-plan input,.martingale-plan select { width:100%;min-width:0;margin:0; }
+.martingale-setup .asset-picker { width:100%; }
+.martingale-workspace { display:grid;grid-template-columns:330px minmax(0,1fr);gap:24px;margin-top:20px;align-items:start; }
+.martingale-plan { padding:18px;border:1px solid var(--line);border-radius:6px;background:var(--panel); }
+.martingale-plan h3 { margin:0 0 16px; }
+.martingale-plan .hint { font-size:11px;line-height:1.65; }
+.martingale-generator { display:grid;grid-template-columns:.65fr 1fr 1fr;gap:8px;margin:18px 0; }
+.martingale-generator button { grid-column:1/-1; }
+.martingale-edit { width:100%;table-layout:fixed;border-collapse:collapse; }
+.martingale-edit th { font-size:9px;text-align:left;white-space:nowrap; }
+.martingale-edit td { padding:6px 3px; }
+.martingale-edit td:first-child,.martingale-edit th:first-child { width:30px; }
+.martingale-edit td:last-child,.martingale-edit th:last-child { width:30px; }
+.martingale-edit input { padding:8px 6px;font-size:12px; }
+.martingale-edit button { padding:5px 8px; }
+.martingale-plan > button { margin-top:10px;width:100%; }
+.martingale-assumptions { border-top:1px solid var(--line);padding-top:16px;margin-top:20px; }
+.martingale-assumptions label { margin-top:14px; }
+.martingale-assumptions summary,.martingale-model summary { cursor:pointer;font-size:11px;color:var(--muted); }
+.martingale-assumptions .martingale-check { flex-direction:row;align-items:start;line-height:1.6; }
+.martingale-assumptions .martingale-check input { width:auto;margin-top:3px; }
+.martingale-results { min-width:0; }
+.martingale-plan .table-scroll,.martingale-stage-section .table-scroll { overflow-x:auto;max-width:100%; }
+.martingale-metrics { display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px; }
+.martingale-metrics > div { padding:10px 0;border-top:1px solid var(--line); }
+.martingale-metrics span { display:block;font-size:9px;letter-spacing:.04em;color:var(--muted); }
+.martingale-metrics strong { display:block;margin-top:8px;font-size:17px;overflow-wrap:anywhere; }
+.martingale-chart-header { display:flex;align-items:center;justify-content:space-between;gap:12px;margin:20px 0 12px; }
+.martingale-chart-header strong { font-size:12px;letter-spacing:.04em; }
+.martingale-chart-header p { margin:8px 0 0;font-size:10px; }
+.martingale-chart-actions { display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0; }
+.martingale-chart-actions button { font-size:10px;padding:7px 9px; }
+.martingale-legend { display:flex;gap:14px;flex-wrap:wrap;font-size:9px;letter-spacing:.04em; }
+.mg-average { color:#f2cb70; }.mg-break-even { color:#70b9ff; }.mg-liquidation { color:#ff6d80; }.mg-planned { color:#b192e2; }
+.martingale-price-chart { height:430px;min-width:0;border:1px solid var(--line); }
+.martingale-pnl-chart { height:190px;min-width:0;border:1px solid var(--line); }
+#martingale-status { min-height:20px;font-size:11px;line-height:1.6; }
+#martingale-view[data-state="ready"] #martingale-status { color:var(--muted); }
+#martingale-view[data-state="ready"][data-outcome="liquidation"] #martingale-status,#martingale-view[data-state="ready"][data-outcome="stop"] #martingale-status { color:var(--negative); }
+#martingale-coverage { font-size:10px;line-height:1.7; }
+#martingale-view[data-state="error"] #martingale-status { color:var(--negative); }
+#martingale-view[data-state="error"] .martingale-metrics,#martingale-view[data-state="error"] .martingale-price-chart,#martingale-view[data-state="error"] .martingale-pnl-chart,#martingale-view[data-state="error"] .martingale-stage-section { opacity:.35; }
+#martingale-view[data-state="loading"] .martingale-metrics,#martingale-view[data-state="loading"] .martingale-price-chart,#martingale-view[data-state="loading"] .martingale-pnl-chart { opacity:.5; }
+.martingale-stage-section { border-top:1px solid var(--line);margin-top:28px;padding-top:10px; }
+.martingale-stage-table { width:100%;border-collapse:collapse;font-size:11px;white-space:nowrap; }
+.martingale-stage-table th,.martingale-stage-table td { text-align:right;padding:11px 10px;border-bottom:1px solid var(--line); }
+.martingale-stage-table th { color:var(--muted);font-size:9px; }
+.martingale-stage-table td:nth-child(2) { font-size:9px;color:var(--muted); }
+.martingale-stage-table td:first-child { text-align:left; }
+.martingale-stage-table button { font-size:10px;padding:6px; }
+.martingale-stage-table .is-selected { background:rgba(242,203,112,.08); }
+.martingale-model { margin-top:24px;padding:18px 0;border-top:1px solid var(--line);font-size:12px;color:var(--muted);line-height:1.8;max-width:1100px; }
+@media(max-width:1200px) { .martingale-setup { grid-template-columns:repeat(4,minmax(0,1fr)); }.martingale-workspace { grid-template-columns:290px minmax(0,1fr);gap:16px; }.martingale-metrics { grid-template-columns:repeat(3,minmax(0,1fr)); }.martingale-chart-header { flex-wrap:wrap; } }
+@media(max-width:760px) { .martingale-setup { grid-template-columns:repeat(2,minmax(0,1fr)); }.martingale-setup>label:nth-child(3) { grid-column:1/-1; }.martingale-workspace { grid-template-columns:minmax(0,1fr); }.martingale-plan { padding:14px; }.martingale-metrics { grid-template-columns:repeat(3,minmax(0,1fr)); }.martingale-metrics strong { font-size:15px; }.martingale-stage-section .section-header { display:block; }.martingale-stage-section .hint { font-size:9px; } }
