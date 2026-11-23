@@ -1,3 +1,4 @@
+import {isTradFiMarket} from "./asset-universe.js?v=20261123-tradfi1";
 export const INFO_ENDPOINT = "https://api.hyperliquid.xyz/info";
 
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
@@ -175,7 +176,8 @@ export async function fetchAllMarkets(fetchImpl = fetch, { requireAnnotations = 
 
   return markets
     .filter((market) => !market.isDelisted)
-    .map((market) => ({ ...market, ...(annotations.get(market.id) ?? {}) }));
+    .map((market) => ({ ...market, ...(annotations.get(market.id) ?? {}) }))
+    .filter(isTradFiMarket);
 }
 
 export function applyLiveMarketContext(market, context) {

@@ -1,7 +1,7 @@
 import { APP_CONFIG } from "./config.js?v=20260720-paper";
 import { AssetPicker } from "./asset-picker.js?v=20260721-audio";
-import { applyLiveMarketContext, postInfo } from "./lib/hyperliquid.js?v=20260722-position-controls";
-import { getMarketCatalog } from "./lib/market-catalog.js?v=20261110-charts3";
+import { applyLiveMarketContext, postInfo } from "./lib/hyperliquid.js?v=20261123-tradfi1";
+import { getMarketCatalog } from "./lib/market-catalog.js?v=20261123-tradfi1";
 import {
   activePaperEpoch,
   combinePaperHistory,

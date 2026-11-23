@@ -1,9 +1,9 @@
 import { APP_CONFIG } from "./config.js?v=20260718-listener";
 import { AssetPicker } from "./asset-picker.js?v=20260721-audio";
-import { displayAssetSymbol } from "./lib/assets.js?v=20260720-stream";
+import { displayAssetSymbol } from "./lib/assets.js?v=20261123-tradfi1";
 import { audioStreamUrl, listenerAssetCatalog } from "./lib/audio.js?v=20260721-audio";
-import { fetchMarketsForDex } from "./lib/hyperliquid.js?v=20260720-assets";
-import { getMarketCatalog } from "./lib/market-catalog.js?v=20261110-charts3";
+import { fetchMarketsForDex } from "./lib/hyperliquid.js?v=20261123-tradfi1";
+import { getMarketCatalog } from "./lib/market-catalog.js?v=20261123-tradfi1";
 import { createWatchlistClient } from "./lib/supabase.js?v=20261110-charts3";
 
 const INTERVAL_MS = 10_000;
@@ -101,8 +101,9 @@ async function setSession(session) {
     setStatus(`SYNC UNAVAILABLE · ${error.message}`);
     return;
   }
-  state.watchlist = (watchlistResponse.data ?? []).map(({ asset }) => asset);
-  state.remembered = [...new Set([...state.remembered, ...(rememberedResponse.data ?? []).map(({ asset }) => asset)])];
+  const supported=new Set(state.catalog.map(m=>m.id));
+  state.watchlist = (watchlistResponse.data ?? []).map(({ asset }) => asset).filter(id=>supported.has(id));
+  state.remembered = [...new Set([...state.remembered, ...(rememberedResponse.data ?? []).map(({ asset }) => asset)])].filter(id=>supported.has(id));
   if (state.remembered.length) {
     const { error: syncError } = await client.from("audio_listener_assets").upsert(
       state.remembered.map((asset) => ({ user_id: state.session.user.id, asset })),

@@ -20,8 +20,8 @@ export function pairViewPreferences(input = {}) {
     ) ranges[id] = { from: r.from, to: r.to };
   }
   return {
-    assetA: asset(input.assetA) ? input.assetA : "BTC",
-    assetB: asset(input.assetB) ? input.assetB : "ETH",
+    assetA: asset(input.assetA) ? input.assetA : "xyz:NVDA",
+    assetB: asset(input.assetB) ? input.assetB : "xyz:AMD",
     selectedPairId: uuid(input.selectedPairId) ? input.selectedPairId : null,
     selectionSet: input.selectionSet === true,
     period: Object.hasOwn(PAIR_PERIODS, input.period) &&

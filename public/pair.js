@@ -1,6 +1,6 @@
 import { AssetPicker } from "./asset-picker.js?v=20261114-pair3";
 import { createPairMonitor } from "./pair-monitor.js?v=20261114-pair3";
-import { pairViewPreferences } from "./lib/pair-chart.js?v=20261114-pair3";
+import { pairViewPreferences } from "./lib/pair-chart.js?v=20261123-tradfi1";
 const CACHE = "hyperdata.pair.view.v2";
 export function createPairView({ client, getCatalog }) {
   const $ = (id) => document.getElementById("pair-" + id),
@@ -75,6 +75,11 @@ export function createPairView({ client, getCatalog }) {
         pickers[0].select(prefs.assetA);
         pickers[1].select(prefs.assetB);
       }
+    }
+    if(catalog?.length){
+      const assetA=catalog.some(m=>m.id===prefs.assetA)?prefs.assetA:(catalog.find(m=>m.id==="xyz:NVDA")??catalog[0]).id;
+      const assetB=catalog.some(m=>m.id===prefs.assetB&&m.id!==assetA)?prefs.assetB:(catalog.find(m=>m.id==="xyz:AMD"&&m.id!==assetA)??catalog.find(m=>m.id!==assetA))?.id;
+      if(assetA!==prefs.assetA||assetB!==prefs.assetB){update({assetA,assetB});pickers[0].select(assetA);pickers[1].select(assetB);}
     }
     const available = Boolean(
       catalog?.some((a) => a.id === prefs.assetA) &&

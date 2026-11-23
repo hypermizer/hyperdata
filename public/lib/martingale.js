@@ -4,7 +4,7 @@ const D = (x) => new Decimal(x);
 const N = (x) => Number(x);
 
 export const MARTINGALE_DEFAULTS = {
-  asset: "BTC",
+  asset: "xyz:NVDA",
   side: "long",
   margin: 100,
   leverage: 10,

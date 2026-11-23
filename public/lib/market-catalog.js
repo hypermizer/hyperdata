@@ -1,4 +1,4 @@
-import { fetchAllMarkets } from "./hyperliquid.js?v=20260925-all-tradfi-review";
+import { fetchAllMarkets } from "./hyperliquid.js?v=20261123-tradfi1";
 
 let assetCatalogPromise;
 
@@ -20,7 +20,6 @@ export function getAssetMarketCatalog({ refresh = false } = {}) {
 
 export function requireAssetUniverseDexes(markets) {
   const missing = [];
-  if (!markets.some(({ dexId }) => dexId === "")) missing.push("native crypto");
   if (!markets.some(({ dexId }) => dexId === "xyz")) missing.push("TradFi");
   if (missing.length) throw new Error(`Hyperliquid ${missing.join(" and ")} catalog unavailable; retrying.`);
   return markets;

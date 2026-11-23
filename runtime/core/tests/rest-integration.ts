@@ -32,10 +32,11 @@ async function call(
   });
 }
 Deno.test("RSI snapshots expose computed values but protect raw history and collector privileges",async()=>{
-  let r=await call("rsi_asset_cache",rsiCollector,"POST",{asset:"RSI_REST",readings:[{frame:"5m",value:61.5,source:"hyperliquid",samples:250}],state:{five:[{time:1,end:2,close:100}]}});
+  const setup=await call("mark_history_assets",service,"POST",{asset:"xyz:RSI_REST",dex:"xyz",active:true});assertEquals(setup.status,201);await setup.body?.cancel();
+  let r=await call("rsi_asset_cache",rsiCollector,"POST",{asset:"xyz:RSI_REST",readings:[{frame:"5m",value:61.5,source:"hyperliquid",samples:250}],state:{five:[{time:1,end:2,close:100}]}});
   assertEquals(r.status,201);await r.body?.cancel();
   r=await call("rpc/asset_rsi_snapshot",token,"POST",{});const d=await r.json();
-  assertEquals(d.rows.find((x:{asset:string})=>x.asset==="RSI_REST").readings[0].value,61.5);
+  assertEquals(d.rows.find((x:{asset:string})=>x.asset==="xyz:RSI_REST").readings[0].value,61.5);
   assertEquals(Object.hasOwn(d.rows[0],"state"),false);
   r=await call("rsi_asset_cache?select=state",token);assertEquals(r.status,403);await r.body?.cancel();
   r=await call("paper_accounts",rsiCollector);assertEquals(r.status,403);await r.body?.cancel();

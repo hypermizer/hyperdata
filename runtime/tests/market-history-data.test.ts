@@ -72,3 +72,36 @@ Deno.test("the combined feed discovers appended markets and new DEXes without co
     true,
   );
 });
+Deno.test("TradFi filtering preserves original context indices and full universe discovery sizes", async () => {
+  const { isTradFiMarket } = await import("../../public/lib/asset-universe.js");
+  const { historyFrameExtendsCatalog } = await import(
+    "../market-history-data.ts"
+  );
+  const full = historyCatalog([null, { name: "para" }], [{
+    universe: [{ name: "BTC" }],
+  }, {
+    universe: [
+      { name: "para:TOTAL2" },
+      { name: "para:OLD", isDelisted: true },
+      { name: "para:AVGO" },
+    ],
+  }]);
+  const approved = full.filter((a) =>
+    isTradFiMarket({
+      id: a.asset,
+      dexId: a.dex,
+      category: a.asset === "para:AVGO" ? "stocks" : "crypto",
+    })
+  );
+  assertEquals(approved.map((a) => a.index), [2]);
+  const frame = {
+    ctxs: [["", [{ markPx: "100" }]], ["para", [{ markPx: "200" }, {
+      markPx: "999",
+    }, { markPx: "300" }]]],
+  };
+  assertEquals(historySamples(frame, approved), [{
+    asset: "para:AVGO",
+    price: "300",
+  }]);
+  assertEquals(historyFrameExtendsCatalog(frame, full), false);
+});

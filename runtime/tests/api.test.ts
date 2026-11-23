@@ -273,3 +273,90 @@ Deno.test("private health reports a local core failure without exposing account 
   assertEquals(data.core.accountSyncFresh, false);
   assertEquals(Object.hasOwn(data.core, "accounts"), false);
 });
+Deno.test("TradFi catalog gates new alerts and liquidation requests without changing account data", async () => {
+  let created = 0, watched = 0;
+  const guarded = {
+    ...store,
+    create: () => {
+      created++;
+      return Promise.resolve({ id: "new" });
+    },
+  };
+  const options = {
+    origin,
+    owner,
+    supportsAsset: (asset: string) => Promise.resolve(asset === "xyz:NVDA"),
+    liquidations: {
+      read: () => Promise.resolve({}),
+      watch: () => {
+        watched++;
+        return Promise.resolve(true);
+      },
+    },
+  };
+  const api = alertApi(guarded, options),
+    session = await (await api(
+      new Request(origin + "/api/alerts/session", { headers: base }),
+    )).json();
+  const headers = {
+    ...base,
+    origin,
+    "content-type": "application/json",
+    "x-csrf-token": session.csrf,
+    cookie: "__Host-hyperdata-csrf=" + session.csrf,
+  };
+  const rule = (asset: string) =>
+    new Request(origin + "/api/alerts", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        asset,
+        detector: "fixed_price",
+        configuration: { direction: "above", target: 100 },
+      }),
+    });
+  assertEquals((await api(rule("BTC"))).status, 400);
+  assertEquals(created, 0);
+  assertEquals((await api(rule("para:TOTAL2"))).status, 400);
+  assertEquals(created, 0);
+  const oldId = "00000000-0000-0000-0000-000000000099";
+  const oldCrypto = alertApi({
+    ...guarded,
+    list: () => Promise.resolve({ rules: [{ id: oldId, asset: "BTC" }] }),
+  }, options);
+  assertEquals(
+    (await oldCrypto(
+      new Request(origin + "/api/alerts/" + oldId, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ enabled: true }),
+      }),
+    )).status,
+    400,
+  );
+  assertEquals((await api(rule("xyz:NVDA"))).status, 201);
+  assertEquals(created, 1);
+  assertEquals(
+    (await api(
+      new Request(origin + "/api/liquidations?asset=BTC", { headers: base }),
+    )).status,
+    400,
+  );
+  assertEquals(
+    (await api(
+      new Request(origin + "/api/liquidations/watch", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ asset: "BTC" }),
+      }),
+    )).status,
+    400,
+  );
+  assertEquals(watched, 0);
+  const unavailable = alertApi(guarded, {
+    ...options,
+    supportsAsset: () => Promise.reject(Error("offline")),
+  });
+  assertEquals((await unavailable(rule("xyz:NVDA"))).status, 503);
+  assertEquals(created, 1);
+});

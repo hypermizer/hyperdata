@@ -93,7 +93,7 @@ test("funding APR renders as a compact whole percentage", () => {
   assert.equal(formatFundingApr(null), "—");
 });
 
-test("ALL includes every TradFi market and only the three core crypto markets", () => {
+test("ALL includes only TradFi and rejects native and builder crypto", () => {
   const markets = [
     { id: "xyz:ORCL", symbol: "ORCL", dexId: "xyz" },
     { id: "xyz:XYZ100", symbol: "XYZ100", dexId: "xyz" },
@@ -118,11 +118,11 @@ test("ALL includes every TradFi market and only the three core crypto markets", 
   );
   assert.deepEqual(
     filterAndSortAssets(markets).map(({ id }) => id),
-    ["para:10Y", "para:30Y", "io:ANTH", "BTC", "ETH", "HYPE", "xyz:ORCL", "mkts:USBOND", "xyz:XYZ100"],
+    ["para:10Y", "para:30Y", "io:ANTH", "xyz:ORCL", "mkts:USBOND", "xyz:XYZ100"],
   );
   assert.deepEqual(
     filterAndSortAssets(markets, { category: "crypto" }).map(({ id }) => id),
-    ["para:ANSEM", "BTC", "ETH", "HYPE", "SOL"],
+    [],
   );
 });
 
@@ -141,7 +141,7 @@ test("mixed builder DEX markets need TradFi evidence before entering ALL", () =>
 
 test("asset categories distinguish ETFs from equities using official annotations", () => {
   assert.deepEqual(ASSET_CATEGORY_TABS.map(({ value }) => value), [
-    "all", "equities", "etfs", "commodities", "fx", "rates", "indices", "pre-ipo", "crypto", "new",
+    "all", "equities", "etfs", "commodities", "fx", "rates", "indices", "pre-ipo", "new",
   ]);
   assert.equal(assetCategoryFor({ category: "stocks", keywords: ["oracle", "ai"] }), "equities");
   assert.equal(assetCategoryFor({ category: "stocks", keywords: ["memory", "ETF"] }), "etfs");
@@ -204,7 +204,7 @@ test("NEW contains only assets first observed within the last seven days", () =>
 
   assert.deepEqual(filterAndSortAssets(markets, {
     category: "new", firstSeenAt, now,
-  }).map(({ id }) => id), ["xyz:NEW", "SOL"]);
+  }).map(({ id }) => id), ["xyz:NEW"]);
 });
 
 test("NEW includes the seven-day boundary and rejects future timestamps", () => {
@@ -249,7 +249,7 @@ test("NEW activity includes only current listings that have not been acknowledge
   );
 });
 
-test("asset universe hydrates TradFi and crypto entries with the latest live market values", () => {
+test("asset universe hydrates only TradFi with the latest live market values", () => {
   const catalogMarkets = [
     { id: "xyz:ORCL", symbol: "ORCL", dexId: "xyz", markPrice: 100, funding: 0.0001 },
     { id: "xyz:DELISTED", symbol: "DELISTED", dexId: "xyz", isDelisted: true },
@@ -265,19 +265,17 @@ test("asset universe hydrates TradFi and crypto entries with the latest live mar
 
   assert.deepEqual(hydrateAssetUniverse(catalogMarkets, liveMarkets), [
     { ...catalogMarkets[0], markPrice: 125, funding: 0.0002 },
-    catalogMarkets[2],
     catalogMarkets[3],
     catalogMarkets[4],
     catalogMarkets[5],
-    catalogMarkets[6],
   ]);
 });
 
-test("market stream subscriptions include native crypto, TradFi, and watchlist assets once", () => {
+test("market stream subscriptions exclude crypto even in an old watchlist", () => {
   assert.deepEqual(assetStreamSubscriptions([
     { id: "BTC" },
     { id: "xyz:ORCL" },
-  ], ["BTC", "SOL"]), ["BTC", "xyz:ORCL", "SOL"]);
+  ], ["BTC", "SOL"]), ["xyz:ORCL"]);
 });
 
 test("TradFi asset view sorts metrics with unavailable values last", () => {

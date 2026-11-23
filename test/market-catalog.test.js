@@ -2,17 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { getAssetMarketCatalog, getMarketCatalog, requireAssetUniverseDexes } from "../public/lib/market-catalog.js";
 
-test("asset catalog requires both native crypto and TradFi markets", () => {
-  const complete = [{ id: "BTC", dexId: "" }, { id: "xyz:ORCL", dexId: "xyz" }];
-  assert.equal(requireAssetUniverseDexes(complete), complete);
-  assert.throws(
-    () => requireAssetUniverseDexes([{ id: "BTC", dexId: "" }]),
-    /TradFi catalog unavailable/,
-  );
-  assert.throws(
-    () => requireAssetUniverseDexes([{ id: "xyz:ORCL", dexId: "xyz" }]),
-    /native crypto catalog unavailable/,
-  );
+test("asset catalog requires TradFi availability without requiring a native crypto feed", () => {
+ const tradfi=[{id:"xyz:ORCL",dexId:"xyz"}];
+ assert.equal(requireAssetUniverseDexes(tradfi),tradfi);
+ assert.throws(()=>requireAssetUniverseDexes([{id:"BTC",dexId:""}]),/TradFi catalog unavailable/);
 });
 
 test("all views share the complete asset catalog and retry incomplete results", async () => {
@@ -38,9 +31,9 @@ test("all views share the complete asset catalog and retry incomplete results", 
 
   try {
     await assert.rejects(getAssetMarketCatalog(), /catalog incomplete \(xyz\)/);
-    assert.deepEqual((await getAssetMarketCatalog()).map(({ id }) => id), ["BTC", "xyz:ORCL"]);
+    assert.deepEqual((await getAssetMarketCatalog()).map(({ id }) => id), ["xyz:ORCL"]);
     assert.equal(getMarketCatalog(), getAssetMarketCatalog());
-    assert.deepEqual((await getMarketCatalog()).map(({ id }) => id), ["BTC", "xyz:ORCL"]);
+    assert.deepEqual((await getMarketCatalog()).map(({ id }) => id), ["xyz:ORCL"]);
     assert.equal(attempt, 2);
   } finally {
     globalThis.fetch = originalFetch;
@@ -71,7 +64,7 @@ test("asset catalog retries when official annotations are temporarily unavailabl
     await assert.rejects(getFreshAssetMarketCatalog(), /annotations unavailable/);
     assert.deepEqual(
       (await getFreshAssetMarketCatalog()).map(({ id, category }) => [id, category ?? null]),
-      [["para:AVGO", "stocks"], ["BTC", null], ["xyz:ORCL", null]],
+      [["para:AVGO", "stocks"], ["xyz:ORCL", null]],
     );
     assert.equal(annotationAttempts, 2);
   } finally {

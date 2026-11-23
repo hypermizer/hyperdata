@@ -2,8 +2,8 @@ import { AssetPicker } from "./asset-picker.js?v=20260720-picker";
 import { APP_CONFIG } from "./config.js?v=20260804-level-engine";
 import { analyzeLevels } from "./lib/level-engine.js?v=20260804-level-engine";
 import { assessLevelData, defaultLevelSession, mergeLevelCandle, splitLevelCandles } from "./lib/level-data.js?v=20260804-level-engine";
-import { fetchCandles, MAX_CANDLE_BARS, normalizeCandle } from "./lib/hyperliquid.js?v=20260804-level-engine";
-import { getMarketCatalog } from "./lib/market-catalog.js?v=20260720-assets";
+import { fetchCandles, MAX_CANDLE_BARS, normalizeCandle } from "./lib/hyperliquid.js?v=20261123-tradfi1";
+import { getMarketCatalog } from "./lib/market-catalog.js?v=20261123-tradfi1";
 import { createWatchlistClient } from "./lib/supabase.js?v=20260728-persistent-auth";
 
 const elements = {

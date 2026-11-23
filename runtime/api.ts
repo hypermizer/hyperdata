@@ -45,6 +45,7 @@ export function alertApi(
     owner: string;
     ownerEmail?: string;
     coreHealth?: typeof coreHealth;
+    supportsAsset?: (asset: string) => Promise<boolean>;
     ownerBackend?: (request: Request) => Promise<Response>;
     fingerprints?: string[];
     healthFingerprints?: string[];
@@ -102,6 +103,9 @@ export function alertApi(
           asset = liquidationAsset(url.searchParams.get("asset"));
         } catch {
           return json({ error: "Choose a supported perpetual asset." }, 400);
+        }
+        if (config.supportsAsset && !await config.supportsAsset(asset)) {
+          return json({ error: "Choose a supported TradFi asset." }, 400);
         }
         if (!config.liquidations) {
           return json({ error: "Liquidation data is not configured." }, 503);
@@ -206,6 +210,9 @@ export function alertApi(
         if (body.history !== undefined && typeof body.history !== "boolean") {
           return json({ error: "Invalid history option." }, 400);
         }
+        if (config.supportsAsset && !await config.supportsAsset(asset)) {
+          return json({ error: "Choose a supported TradFi asset." }, 400);
+        }
         const accepted = await config.liquidations.watch(
           asset,
           body.history === true,
@@ -227,6 +234,9 @@ export function alertApi(
             error: e instanceof Error ? e.message : "Invalid rule.",
           }, 400);
         }
+        if (
+          config.supportsAsset && !await config.supportsAsset(normalized.asset)
+        ) return json({ error: "Choose a supported TradFi asset." }, 400);
         return json(
           await store.create(normalized, config.owner, fingerprint),
           201,
@@ -236,6 +246,16 @@ export function alertApi(
       if (
         match && request.method === "PATCH" && typeof body.enabled === "boolean"
       ) {
+        if (body.enabled && config.supportsAsset) {
+          const snapshot = await store.list() as {
+            rules?: { id: string; asset: string }[];
+          };
+          const rule = snapshot.rules?.find((rule) => rule.id === match[1]);
+          if (!rule) return json({ error: "Alert not found." }, 404);
+          if (!await config.supportsAsset(rule.asset)) {
+            return json({ error: "Choose a supported TradFi asset." }, 400);
+          }
+        }
         return json(
           await store.change(
             match[1],
@@ -274,6 +294,20 @@ if (import.meta.main) {
       owner,
       ownerEmail: Deno.env.get("OWNER_EMAIL"),
       ownerBackend: ownerBackendRequest,
+      supportsAsset: async (asset) => {
+        const response = await ownerBackendRequest(
+          new Request(
+            origin + "/api/owner/rest/v1/rpc/tradfi_asset_supported",
+            {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ p_asset: asset }),
+            },
+          ),
+        );
+        if (!response.ok) throw Error("TradFi asset catalog unavailable");
+        return await response.json() === true;
+      },
       coreHealth: Deno.env.get("LOCAL_CORE_ENABLED") === "true"
         ? coreHealth
         : undefined,

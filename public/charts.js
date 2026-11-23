@@ -1,7 +1,7 @@
 import { createAssetChart } from "./asset-chart.js?v=20261110-charts3";
-import { CANDLE_INTERVALS, mergeLiveCandle, normalizeCandle } from "./lib/hyperliquid.js?v=20261110-marks";
+import { CANDLE_INTERVALS, mergeLiveCandle, normalizeCandle } from "./lib/hyperliquid.js?v=20261123-tradfi1";
 import { chartRequest, chartWindows, fetchChartCandles, moveChart, normalizeChartPreferences, orderedChartAssets } from "./lib/chart-grid.js?v=20261110-charts3";
-import { displayAssetSymbol } from "./lib/assets.js?v=20261028-assets-hardening";
+import { displayAssetSymbol } from "./lib/assets.js?v=20261123-tradfi1";
 
 const CACHE_KEY = "hyperdata.chart-grid.v1";
 const money = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 8 });

@@ -6,7 +6,7 @@ import {
   pairPlotData,
   pairWheelZoomFactor,
   zoomPairRange,
-} from "./lib/pair-chart.js?v=20261114-pair3";
+} from "./lib/pair-chart.js?v=20261123-tradfi1";
 const dollars = (v) =>
   Number.isFinite(v)
     ? new Intl.NumberFormat("en-US", {

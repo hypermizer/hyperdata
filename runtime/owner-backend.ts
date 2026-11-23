@@ -41,6 +41,7 @@ const rpcs = new Set([
   "asset_history_updates",
   "asset_mark_reference_snapshot",
   "asset_rsi_snapshot",
+  "tradfi_asset_supported",
   "mark_reference_health",
   "pair_account_snapshot",
   "pair_mark_history",

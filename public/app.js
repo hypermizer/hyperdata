@@ -1,9 +1,9 @@
 import { APP_CONFIG } from "./config.js?v=20261109-owner";
 import { createAlertRuntimeClient } from "./lib/alert-client.js?v=20261109-owner";
 import { createAssetChart } from "./asset-chart.js?v=20261109-owner";
-import { createAssetLiquidations } from "./asset-liquidations.js?v=20261109-owner";
+import { createAssetLiquidations } from "./asset-liquidations.js?v=20261123-tradfi1";
 import { alertDeliverySummary, displayRule, listenerHealth, priceStreamHealth, normalizeAlertRuleInput } from "./lib/alert-rules.js?v=20261110-charts3";
-import { ASSET_CATEGORY_TABS, calculateDailyVolatility, calculateHourlyRsi, displayAssetSymbol, filterAssets, formatFundingApr, formatMaxLeverage, hydrateAssetUniverse, isNewAsset, nextColumnSort, sortAssets, unseenNewAssetIds } from "./lib/assets.js?v=20261117-dot-availability2";
+import { ASSET_CATEGORY_TABS, calculateDailyVolatility, calculateHourlyRsi, displayAssetSymbol, filterAssets, formatFundingApr, formatMaxLeverage, hydrateAssetUniverse, isNewAsset, nextColumnSort, sortAssets, unseenNewAssetIds } from "./lib/assets.js?v=20261123-tradfi1";
 import { applyAssetAnalyticsRows, applyMarkReferenceSnapshot, markReferenceNotice, missingMarkReferenceDetail, recordLivePricePoint } from "./lib/asset-analytics.js?v=20261117-dot-availability2";
 import {
   applyLiveMarketContext,
@@ -14,12 +14,12 @@ import {
   MAX_CANDLE_BARS,
   mergeLiveCandle,
   normalizeCandle,
-} from "./lib/hyperliquid.js?v=20261117-dot-availability2";
-import { getAssetMarketCatalog } from "./lib/market-catalog.js?v=20261110-charts3";
+} from "./lib/hyperliquid.js?v=20261123-tradfi1";
+import { getAssetMarketCatalog } from "./lib/market-catalog.js?v=20261123-tradfi1";
 import { createChartGrid } from "./charts.js?v=20261110-charts3";
-import { createPairView } from "./pair.js?v=20261114-pair3";
-import { createMartingaleView } from "./martingale.js?v=20261119-martingale2";
-import { createRsiView } from "./rsi.js?v=20261123-rsi2";
+import { createPairView } from "./pair.js?v=20261123-tradfi1";
+import { createMartingaleView } from "./martingale.js?v=20261123-tradfi1";
+import { createRsiView } from "./rsi.js?v=20261123-tradfi1";
 import { fetchAssetFundamentals } from "./lib/fundamentals.js?v=20260801";
 import { fetchAssetNews } from "./lib/news.js?v=20260801-ranked";
 import { createWatchlistClient } from "./lib/supabase.js?v=20261110-charts3";
@@ -141,7 +141,7 @@ const liquidationView = createAssetLiquidations(state.alertClient, (asset) => st
 const chartGrid = createChartGrid({ client: state.supabase, getAssets: () => state.watchlist, getMarket: (asset) => state.markets.get(asset), getReady: () => state.watchlistReady });
 const pairView = createPairView({ client: state.supabase, getCatalog: () => state.catalog });
 const martingaleView = createMartingaleView({ client: state.supabase, getCatalog: () => state.catalog, getMarket: (asset) => state.markets.get(asset) });
-const rsiView = createRsiView({client:state.supabase,getCatalog:()=>state.catalog,getWatched:()=>state.watchlist});
+const rsiView = createRsiView({client:state.supabase,getCatalog:()=>state.catalog,getWatched:()=>state.watchlist,toggleWatch:toggleWatchedAsset,getWatchPending:()=>state.favoritePending});
 wireEvents();
 initialize();
 
@@ -170,6 +170,7 @@ async function initializeMarketData() {
     if (!assetUniverseMarkets().length) throw new Error("No supported Hyperliquid markets were returned.");
     ensureValidWatchlist();
     render();
+    void loadAlerts();
     connectMarketStream();
     void loadDotReferences();
     void loadCachedAssetAnalytics();
@@ -325,6 +326,7 @@ async function loadCloudWatchlist() {
   if (error) throw error;
   state.watchlist = data.map((item) => item.asset);
   state.watchlistReady = true;
+  if(state.catalog.length)ensureValidWatchlist();
   dispatchWatchlist();
 }
 
@@ -481,7 +483,9 @@ function updateLastSync() {
 }
 
 function ensureValidWatchlist() {
-  state.watchlist = state.watchlist.filter((id) => state.markets.has(id));
+  const available=new Set(state.catalog.map(m=>m.id));
+  state.watchlist = state.watchlist.filter((id) => available.has(id));
+  dispatchWatchlist();
 }
 
 function render() {
@@ -662,7 +666,7 @@ async function loadAlerts() {
   try {
     const snapshot = await state.alertClient.list();
     state.alertReady = true;
-    const rules = snapshot.rules ?? [];
+    const rules = (snapshot.rules ?? []).filter(rule=>state.catalog.some(m=>m.id===rule.asset));
     const rawStream = snapshot.health.find((row) => row.worker_id === "stream");
     const stream = rawStream ? { ...rawStream.details, heartbeat_at: rawStream.heartbeat_at } : null;
     const fallback = snapshot.health.find((row) => row.worker_id === "fallback");
@@ -720,6 +724,7 @@ function renderRoute() {
   pairView.setActive(view === "pair");
   martingaleView.setActive(view === "martingale");
   rsiView.setActive(view === "rsi");
+  if(view==="asset"&&state.catalog.length&&!state.catalog.some(m=>m.id===asset)){window.history.replaceState(null,"",routeFor("watchlist"));renderRoute();return;}
   if (view === "asset") {
     updateCandleSubscription(assetView === "overview" ? asset : null, assetView === "overview" ? interval : null);
     if (assetView !== "overview") destroyAssetChart();

@@ -228,7 +228,7 @@ async function stream(store: AlertStore, signal: AbortSignal) {
   }
   function sync() {
     if (socket?.readyState !== WebSocket.OPEN) return;
-    const wanted = new Set(["BTC", ...rules.map((rule) => rule.asset)]);
+    const wanted = new Set(["xyz:XYZ100", ...rules.map((rule) => rule.asset)]);
     for (const asset of subscriptions) {
       if (!wanted.has(asset)) {
         socket.send(
@@ -331,7 +331,7 @@ async function stream(store: AlertStore, signal: AbortSignal) {
     if (healthBusy) return;
     healthBusy = true;
     try {
-      const stale = [...new Set(["BTC", ...rules.map((r) => r.asset)])].filter(
+      const stale = [...new Set(["xyz:XYZ100", ...rules.map((r) => r.asset)])].filter(
         (asset) => Date.now() - (marks.get(asset) ?? 0) > 10_000,
       );
       await store.heartbeat("stream", {

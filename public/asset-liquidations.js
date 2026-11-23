@@ -15,7 +15,7 @@ export function createAssetLiquidations(client, getMark, doc=document) {
     if(!enabled()) {clear();return;}
     if(!asset || !chart) {e.panel.hidden=true;e.metrics.replaceChildren();e.nearby.replaceChildren();e.note.textContent="";return;}
     if(!client.sameOrigin) {
-      clear();e.status.innerHTML=`<a href="${escapeHtml(client.url)}/#/assets/${encodeURIComponent(asset ?? "BTC")}/overview/1h">Open the private Hyperdata app</a> with your client certificate to view liquidation data.`;
+      clear();e.status.innerHTML=`<a href="${escapeHtml(client.url)}/#/assets/${encodeURIComponent(asset ?? "xyz:XYZ100")}/overview/1h">Open the private Hyperdata app</a> with your client certificate to view liquidation data.`;
       e.metrics.replaceChildren();e.nearby.replaceChildren();e.note.textContent="The provider key stays on your server.";return;
     }
     const latest=data?.latest;

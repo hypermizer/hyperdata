@@ -1,3 +1,4 @@
+import { isTradFiMarket } from "../public/lib/asset-universe.js";
 import { createServiceClient } from "../supabase/functions/_shared/database.ts";
 import { infoRequest } from "../supabase/functions/_shared/hyperliquid.ts";
 import {
@@ -17,6 +18,7 @@ let stopped = false,
   connected = false,
   lastFrame = 0,
   lastPersisted: string | null = null;
+let catalogShape: ReturnType<typeof historyCatalog> = [];
 let catalog: ReturnType<typeof historyCatalog> = [],
   catalogAt = 0,
   reconnectAt = 0,
@@ -49,7 +51,22 @@ async function limitedInfo(body: Record<string, unknown>) {
 async function loadCatalog() {
   const dexes = await limitedInfo({ type: "perpDexs" });
   const metas = await limitedInfo({ type: "allPerpMetas" });
-  catalog = historyCatalog(dexes, metas);
+  const annotations = await limitedInfo({ type: "perpConciseAnnotations" });
+  if (!Array.isArray(annotations) || !annotations.length) {
+    throw Error("TradFi annotations unavailable");
+  }
+  const byAsset = new Map<string, Record<string, unknown>>(
+    annotations as [string, Record<string, unknown>][],
+  );
+  catalogShape = historyCatalog(dexes, metas);
+  catalog = catalogShape.filter((a) =>
+    isTradFiMarket({
+      id: a.asset,
+      dexId: a.dex,
+      category: byAsset.get(a.asset)?.category,
+    })
+  );
+  if (!catalog.length) throw Error("TradFi catalog unavailable");
   await rpc("sync_mark_history_assets", {
     p_assets: catalog.map((a) => ({ asset: a.asset, dex: a.dex })),
   });
@@ -82,7 +99,7 @@ function connect() {
     try {
       const message = JSON.parse(String(e.data));
       if (message.channel !== "allDexsAssetCtxs") return;
-      if (historyFrameExtendsCatalog(message.data, catalog)) catalogAt = 0;
+      if (historyFrameExtendsCatalog(message.data, catalogShape)) catalogAt = 0;
       const at = Date.now();
       for (const sample of historySamples(message.data, catalog)) {
         contexts.set(sample.asset, { price: sample.price, at });

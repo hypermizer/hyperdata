@@ -16,7 +16,7 @@ for (const market of markets) {
   if (!providers.has(venue)) providers.set(venue, market.id);
 }
 
-for (const venue of ["native", "xyz", "para", "mkts", "io"]) {
+for (const venue of ["xyz", "para", "mkts", "io"]) {
   const asset = providers.get(venue);
   if (!asset) continue;
   for (const functionName of ["asset-fundamentals", "asset-news"]) {

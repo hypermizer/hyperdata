@@ -448,8 +448,10 @@ assets = await fetchAllMarkets(hlFetch, {
   requireAnnotations: true,
   requireComplete: true,
 });
+const supported=new Set(assets.map(m=>m.id));
+for(const id of cache.keys())if(!supported.has(id))cache.delete(id);
 // Warm common examples first, then every remaining asset without a watchlist restriction.
-const first = ["BTC", "ETH", "SOL", "xyz:NVDA", "xyz:AMD"];
+const first = ["xyz:NVDA", "xyz:AMD", "xyz:XYZ100"];
 assets.sort((a, b) =>
   (first.includes(a.id) ? first.indexOf(a.id) : -1) < 0
     ? (first.includes(b.id) ? 1 : a.id.localeCompare(b.id))

@@ -1,4 +1,4 @@
-import { CANDLE_INTERVALS, normalizeCandle, postInfo } from "./hyperliquid.js?v=20261110-marks";
+import { CANDLE_INTERVALS, normalizeCandle, postInfo } from "./hyperliquid.js?v=20261123-tradfi1";
 
 export const CHART_WINDOWS = [
   ["1 HOUR", 3600], ["6 HOURS", 21600], ["12 HOURS", 43200],

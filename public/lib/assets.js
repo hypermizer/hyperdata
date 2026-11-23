@@ -1,4 +1,6 @@
-import { priceChangeForWindow } from "./hyperliquid.js?v=20261117-dot-availability2";
+import {isTradFiMarket} from "./asset-universe.js?v=20261123-tradfi1";
+export {isTradFiMarket};
+import { priceChangeForWindow } from "./hyperliquid.js?v=20261123-tradfi1";
 
 export function displayAssetSymbol(asset) {
   return String(asset?.symbol ?? asset?.id ?? "").replace(/^[^:]+:/, "");
@@ -18,13 +20,10 @@ export const ASSET_CATEGORY_TABS = [
   { value: "rates", label: "RATES" },
   { value: "indices", label: "INDICES" },
   { value: "pre-ipo", label: "PRE-IPO" },
-  { value: "crypto", label: "CRYPTO" },
   { value: "new", label: "NEW" },
 ];
 
 const NEW_ASSET_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-const CORE_CRYPTO_ASSETS = new Set(["BTC", "ETH", "HYPE"]);
-const TRADFI_ONLY_DEXES = new Set(["xyz", "mkts", "io"]);
 const EQUITY_CATEGORIES = new Set(["stock", "stocks", "equity", "equities"]);
 const COMMODITY_CATEGORIES = new Set(["commodity", "commodities"]);
 const FX_CATEGORIES = new Set(["fx", "forex", "currency"]);
@@ -35,14 +34,7 @@ const RATE_SYMBOLS = new Set(["2Y", "5Y", "10Y", "30Y", "USBOND"]);
 const ETF_SYMBOLS = new Set(["EWJ", "EWT", "EWY", "EWZ", "IGV", "SMH", "SOXL", "TLT", "URNM", "XBI", "XLE"]);
 const INDEX_SYMBOLS = new Set(["BVIV", "JP225", "KR200", "SP500", "US500", "VIX", "VOL", "XYZ100"]);
 const COMMODITY_SYMBOLS = new Set(["ALUMINIUM", "BRENTOIL", "CL", "COPPER", "CORN", "GOLD", "NATGAS", "PALLADIUM", "PLATINUM", "SILVER", "WHEAT", "WTIOIL"]);
-const TRADFI_CATEGORIES = new Set([
-  ...EQUITY_CATEGORIES,
-  ...COMMODITY_CATEGORIES,
-  ...FX_CATEGORIES,
-  ...INDEX_CATEGORIES,
-  ...PRE_IPO_CATEGORIES,
-  ...RATE_CATEGORIES,
-]);
+
 
 export function isNewAsset(asset, firstSeenAt = new Map(), now = Date.now()) {
   const firstSeen = Date.parse(firstSeenAt.get(asset?.id));
@@ -127,32 +119,16 @@ export function formatFundingApr(hourlyFundingRate) {
   return `${rounded > 0 ? "+" : rounded < 0 ? "−" : ""}${Math.abs(rounded)}%`;
 }
 
-export function isTradFiMarket(market) {
-  const category = String(market?.category ?? "").toLowerCase();
-  const symbol = String(market?.symbol ?? "").toUpperCase();
-  return Boolean(market?.dexId)
-    && (TRADFI_ONLY_DEXES.has(market.dexId)
-      || TRADFI_CATEGORIES.has(category)
-      || RATE_SYMBOLS.has(symbol))
-    && category !== "crypto"
-    && !market.isDelisted;
-}
-
-function isCryptoMarket(market) {
-  return (market?.dexId === "" || String(market?.category ?? "").toLowerCase() === "crypto")
-    && !market.isDelisted;
-}
-
 export function hydrateAssetUniverse(catalog, marketsById) {
   return catalog
-    .filter((market) => isTradFiMarket(market) || isCryptoMarket(market))
+    .filter(isTradFiMarket)
     .map((market) => marketsById.get(market.id) ?? market);
 }
 
 export function assetStreamSubscriptions(markets, watchlist = []) {
   return [...new Set([
-    ...markets.map(({ id }) => id).filter(Boolean),
-    ...watchlist.filter(Boolean),
+    ...markets.filter(isTradFiMarket).map(({ id }) => id),
+    ...watchlist.filter(id=>markets.some(m=>m.id===id && isTradFiMarket(m))),
   ])];
 }
 
@@ -270,10 +246,8 @@ export function sortAssets(markets, options = {}) {
 
 function marketMatchesCategory(market, category, firstSeenAt, now) {
   const tradFi = isTradFiMarket(market);
-  const crypto = isCryptoMarket(market);
-  if (category === "all") return tradFi || (crypto && CORE_CRYPTO_ASSETS.has(market.id));
-  if (category === "crypto") return crypto;
-  if (category === "new") return (tradFi || crypto) && isNewAsset(market, firstSeenAt, now);
+  if (category === "all") return tradFi;
+  if (category === "new") return tradFi && isNewAsset(market, firstSeenAt, now);
   return tradFi && assetCategoryFor(market) === category;
 }
 

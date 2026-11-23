@@ -1,4 +1,4 @@
-import { displayAssetSymbol, resolveAsset, searchAssets } from "./lib/assets.js?v=20260720-stream";
+import { displayAssetSymbol, resolveAsset, searchAssets } from "./lib/assets.js?v=20261123-tradfi1";
 
 export class AssetPicker {
   constructor(root, { details = "leverage" } = {}) {

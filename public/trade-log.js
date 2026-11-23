@@ -1,7 +1,8 @@
+import {isCryptoAssetId} from "./lib/asset-universe.js?v=20261123-tradfi1";
 import { APP_CONFIG } from "./config.js?v=20260718-listener";
 import { AssetPicker } from "./asset-picker.js?v=20260721-audio";
-import { displayAssetSymbol } from "./lib/assets.js?v=20260720-stream";
-import { getMarketCatalog } from "./lib/market-catalog.js?v=20261110-charts3";
+import { displayAssetSymbol } from "./lib/assets.js?v=20261123-tradfi1";
+import { getMarketCatalog } from "./lib/market-catalog.js?v=20261123-tradfi1";
 import { createWatchlistClient } from "./lib/supabase.js?v=20261110-charts3";
 import { accountSyncHealth, aggregateEpisodeOrders, buildPositionEpisodes, episodeExecutionMetrics, fetchAllAccountFills, formatTradeTimestamp, normalizeAccountFill, summarizeTradePerformance } from "./lib/account-trades.js?v=20260805-performance-percentages";
 import { buildTradeLedger, normalizeTradeOrder } from "./lib/trade-log.js?v=20260804-trade-log";
@@ -277,7 +278,7 @@ async function deleteOrder(id) {
 function render() {
   let ledger;
   try {
-    ledger = buildTradeLedger(state.orders);
+    ledger = buildTradeLedger(state.orders.filter(row=>!isCryptoAssetId(row.asset)));
   } catch (error) {
     elements.status.textContent = "DATA ERROR";
     elements.table.innerHTML = `<p class="message">${escapeHtml(error.message)}</p>`;
@@ -296,7 +297,7 @@ function render() {
     return;
   }
   const catalogStatus = state.catalogState === "error" ? " · ASSET LIST ERROR" : "";
-  elements.status.textContent = `${countSubmittedOrders(state.fills)} EXCHANGE ORDERS · ${state.positions.length} LIVE POSITIONS · ${ledger.length} MANUAL ORDERS${catalogStatus}`;
+  elements.status.textContent = `${countSubmittedOrders(state.fills.filter(row=>!isCryptoAssetId(row.asset)))} EXCHANGE ORDERS · ${state.positions.filter(row=>!isCryptoAssetId(row.asset)).length} LIVE POSITIONS · ${ledger.length} MANUAL ORDERS${catalogStatus}`;
   elements.table.innerHTML = ledger.length ? renderTable([...ledger].reverse()) : `<p class="hint">NO ORDERS YET.</p>`;
 }
 
@@ -314,11 +315,12 @@ function renderAccountData() {
   elements.accountHealth.textContent = health.label;
   elements.accountHealth.dataset.tone = health.tone;
   elements.accountAddress.textContent = state.accountSource?.address ?? "ACCOUNT SOURCE NOT CONFIGURED";
-  const episodes = buildPositionEpisodes(state.fills);
+  const episodes = buildPositionEpisodes(state.fills.filter(row=>!isCryptoAssetId(row.asset)));
   renderTradePerformance(episodes);
-  elements.accountFillCount.textContent = `${episodes.length} POSITIONS · ${countSubmittedOrders(state.fills)} ORDERS`;
+  elements.accountFillCount.textContent = `${episodes.length} POSITIONS · ${countSubmittedOrders(state.fills.filter(row=>!isCryptoAssetId(row.asset)))} ORDERS`;
   elements.accountFills.innerHTML = episodes.length ? renderFillTable(episodes) : `<p class="hint">NO FILLS INGESTED YET.</p>`;
-  elements.accountPositions.innerHTML = state.positions.length ? renderPositionTable(state.positions) : `<p class="hint">NO OPEN POSITIONS.</p>`;
+  const positions=state.positions.filter(row=>!isCryptoAssetId(row.asset));
+  elements.accountPositions.innerHTML = positions.length ? renderPositionTable(positions) : `<p class="hint">NO OPEN POSITIONS.</p>`;
 }
 
 function renderTradePerformance(episodes) {

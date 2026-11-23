@@ -4,7 +4,7 @@ import {
   pairValuation,
   replayPairLeg,
 } from "./lib/pair-trade.js?v=20261114-pair3";
-import { createPairPnlChart } from "./pair-chart.js?v=20261114-pair3";
+import { createPairPnlChart } from "./pair-chart.js?v=20261123-tradfi1";
 const dollars = (value) =>
   value == null ? "—" : new Intl.NumberFormat("en-US", {
     style: "currency",

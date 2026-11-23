@@ -1,7 +1,7 @@
 import { AssetPicker } from "./asset-picker.js?v=20260720-picker";
 import { APP_CONFIG } from "./config.js?v=20260801-scaling";
-import { applyLiveMarketContext } from "./lib/hyperliquid.js?v=20260722-position-controls";
-import { getMarketCatalog } from "./lib/market-catalog.js?v=20260720-assets";
+import { applyLiveMarketContext } from "./lib/hyperliquid.js?v=20261123-tradfi1";
+import { getMarketCatalog } from "./lib/market-catalog.js?v=20261123-tradfi1";
 import {
   evenlySpaceScalingLevels,
   generateScalingLevels,

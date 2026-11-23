@@ -1,6 +1,6 @@
-import { fetchAverageDailyVolume, fetchDexNames, fetchMarketsForDex, fetchPriceHistory } from "../public/lib/hyperliquid.js";
+import { fetchAverageDailyVolume, fetchAllMarkets, fetchPriceHistory } from "../public/lib/hyperliquid.js";
 import { earliestIsoTimestamp } from "../public/lib/asset-analytics.js";
-import { analyticsCacheUrl, analyticsShardAssets, createAnalyticsRequestGate, collectMarketCatalogResults, discoverAnalyticsDexes } from "./lib/asset-analytics-refresh.js";
+import { analyticsCacheUrl, analyticsShardAssets, createAnalyticsRequestGate } from "./lib/asset-analytics-refresh.js";
 
 import { localDataFetch } from "./lib/local-data.js";
 const shardCount = Number(process.env.ANALYTICS_SHARD_COUNT ?? 24);
@@ -14,20 +14,7 @@ const localFetch = localDataFetch(process.env.LOCAL_DATA_SOCKET);
 const restHeaders = {authorization:`Bearer ${serviceRoleKey}`,"content-type":"application/json"};
 const restUrl = "http://local-data/rest/v1/asset_analytics_cache";
 const failures = [];
-const dexNames = await discoverAnalyticsDexes(
-  () => fetchDexNames(fetchWithRetry),
-  (error) => console.warn(`DEX discovery failed; using core DEXes: ${error.message}`),
-);
-const marketResults = await Promise.allSettled(
-  dexNames.map((dex) => fetchMarketsForDex(dex, fetchWithRetry)),
-);
-const catalog = collectMarketCatalogResults(
-  marketResults,
-  dexNames.map((dex) => dex || "native"),
-);
-const markets = catalog.markets;
-failures.push(...catalog.failures.map((failure) => `${failure} catalog`));
-if (!markets.length) throw new Error(`Unable to discover analytics assets: ${failures.join("; ")}`);
+const markets=await fetchAllMarkets(fetchWithRetry,{requireAnnotations:true,requireComplete:true});
 const { assets, shardAssets } = analyticsShardAssets(markets, shardIndex, shardCount);
 const cacheUrl = analyticsCacheUrl(restUrl, shardAssets);
 const existingResponse = await fetchWithRetry(cacheUrl, { headers: restHeaders });

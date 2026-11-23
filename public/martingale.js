@@ -3,7 +3,7 @@ import {
   MARTINGALE_DEFAULTS,
   martingaleSettings,
   simulateMartingale,
-} from "./lib/martingale.js?v=20261119-martingale2";
+} from "./lib/martingale.js?v=20261123-tradfi1";
 import {
   fetchMartingaleHistory,
   martingaleMarketMetadata,
@@ -392,6 +392,7 @@ export function createMartingaleView({ client, getCatalog, getMarket }) {
       picker.setCatalog(list);
       picker.select(prefs.asset);
     }
+    if(!list.some(m=>m.id===prefs.asset)){prefs.asset=(list.find(m=>m.id==="xyz:NVDA")??list[0]).id;picker.select(prefs.asset);}
     return Boolean(picker.value);
   }
   function message(text, state = "ready") {
