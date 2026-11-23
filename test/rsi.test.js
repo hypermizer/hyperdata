@@ -118,7 +118,11 @@ test("Yahoo dates use exchange timezone and annual aggregation excludes the curr
   const payload = {
     chart: {
       result: [{
-        meta: { symbol: "NVDA", exchangeTimezoneName: "America/New_York" },
+        meta: {
+          symbol: "NVDA",
+          exchangeTimezoneName: "America/New_York",
+          dataGranularity: "1d",
+        },
         timestamp: [Date.UTC(2026, 10, 20, 14, 30) / 1000],
         indicators: {
           quote: [{ close: [100] }],
@@ -157,6 +161,11 @@ test("Yahoo dates use exchange timezone and annual aggregation excludes the curr
     0,
   );
   assert.throws(() => parseYahooRsi(payload, "BTC-USD", "1d"), /identity/);
+  payload.chart.result[0].meta.dataGranularity = "1wk";
+  assert.throws(
+    () => parseYahooRsi(payload, "NVDA", "1mo"),
+    /different candle interval/,
+  );
 });
 test("a Yahoo fallback replaces the entire series and never patches a Hyperliquid RSI seed", () => {
   const start = Date.UTC(2026, 10, 20), now = start + 100 * 300000;

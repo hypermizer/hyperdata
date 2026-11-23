@@ -1,4 +1,4 @@
-import { RSI_FRAMES } from "./lib/rsi.js?v=20261123-rsi1";
+import { RSI_FRAMES } from "./lib/rsi.js?v=20261123-rsi2";
 const escape = (x) =>
   String(x).replace(
     /[&<>"']/g,
@@ -56,7 +56,8 @@ export function createRsiView({ client, getCatalog, getWatched }) {
     rows = new Map(),
     lastLoad = 0,
     error = null,
-    selected = null;
+    selected = null,
+    renderedCatalog = null;
   const save = () => {
     try {
       localStorage.setItem("hyperdata.rsi.view.v1", JSON.stringify(prefs));
@@ -88,6 +89,7 @@ export function createRsiView({ client, getCatalog, getWatched }) {
     const catalog = getCatalog(),
       watched = new Set(getWatched()),
       query = prefs.search.trim().toLowerCase();
+    renderedCatalog = catalog;
     let ready = 0, unavailable = 0, warming = 0, yahoo = 0;
     const all = catalog.map((m) => {
       const entry = rows.get(m.id);
@@ -296,7 +298,7 @@ export function createRsiView({ client, getCatalog, getWatched }) {
   $("refresh").addEventListener("click", () => void load());
   setInterval(() => {
     if (active) {
-      if (!getCatalog().length || !rows.size) render();
+      if (getCatalog() !== renderedCatalog || !rows.size) render();
       if (Date.now() - lastLoad > 15000) void load();
       else status();
     }

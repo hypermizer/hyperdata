@@ -1,6 +1,7 @@
 import { createServiceClient } from "../supabase/functions/_shared/database.ts";
 import { fetchAllMarkets } from "../public/lib/hyperliquid.js";
 import { yahooSymbolForAsset } from "../supabase/functions/_shared/asset-identity.ts";
+import { rsiProxySymbol } from "./rsi-symbols.js";
 import {
   computeRsiReadings,
   mergeRsiPoints,
@@ -82,35 +83,33 @@ async function hlCandles(asset, interval, count) {
   return parseHyperliquidRsi(await response.json(), asset, interval, now);
 }
 function proxySymbol(market) {
-  const bare = market.id.split(":").at(-1).toUpperCase();
-  if (["DRAM", "SKHY"].includes(bare)) return null;
-  if (!market.id.includes(":") || market.category === "crypto") {
-    const aliases = { KPEPE: "PEPE", KBONK: "BONK", KSHIB: "SHIB" };
-    return (aliases[bare] ?? bare) + "-USD";
-  }
-  const mapped = yahooSymbolForAsset(market.id, market);
-  return mapped === "BRK.B" ? "BRK-B" : mapped;
+  return rsiProxySymbol(market, yahooSymbolForAsset);
 }
 async function yahooData(symbol, kind) {
   const key = symbol + ":" + kind,
     old = yahoo.get(key),
-    ttl = { five: 900000, daily: 21600000, monthly: 86400000 }[kind];
-  if (old && Date.now() - old.at < ttl) return old.data;
+    ttl = { five: 900000, daily: 21600000, monthly: 86400000 }[kind],
+    interval = { five: "5m", daily: "1d", monthly: "1mo" }[kind];
+  if (old && old.data.interval === interval && Date.now() - old.at < ttl) {
+    return old.data;
+  }
   if (Date.now() < yahooPause) {
-    if (old) return old.data;
+    if (old?.data.interval === interval) return old.data;
     throw Error("Yahoo retry cooldown");
   }
   const start = Math.max(Date.now(), nextYahoo);
   nextYahoo = start + 550;
   if (start > Date.now()) await wait(start - Date.now());
-  const interval = { five: "5m", daily: "1d", monthly: "1mo" }[kind],
-    range = { five: "60d", daily: "5y", monthly: "max" }[kind];
+  const range = { five: "60d", daily: "5y" }[kind];
   const url = new URL(
     "https://query1.finance.yahoo.com/v8/finance/chart/" +
       encodeURIComponent(symbol),
   );
   url.searchParams.set("interval", interval);
-  url.searchParams.set("range", range);
+  if (kind === "monthly") {
+    url.searchParams.set("period1", "0");
+    url.searchParams.set("period2", String(Math.floor(Date.now() / 1000)));
+  } else url.searchParams.set("range", range);
   const response = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/json" },
     signal: AbortSignal.timeout(12000),
@@ -334,7 +333,9 @@ for (const m of assets) {
   const old = cache.get(m.id), symbol = proxySymbol(m), saved = {};
   for (const kind of ["five", "daily", "monthly"]) {
     const entry = yahoo.get(symbol + ":" + kind);
-    if (entry) saved[kind] = { ...entry.data, fetchedAt: entry.at };
+    if (
+      entry?.data.interval === { five: "5m", daily: "1d", monthly: "1mo" }[kind]
+    ) saved[kind] = { ...entry.data, fetchedAt: entry.at };
   }
   cache.set(m.id, {
     asset: m.id,
@@ -344,6 +345,7 @@ for (const m of assets) {
     ...old,
     yahooSymbol: symbol,
     yahoo: saved,
+    yahooRefresh: true,
   });
   dirty.add(m.id);
 }
@@ -463,10 +465,11 @@ try {
       const cold = !state.seeded,
         shortDue = cold || now - (state.fiveAt ?? 0) > 2700000,
         dailyDue = cold || now - (state.dailyAt ?? 0) > 21600000;
-      const yahooDue = Object.entries(state.yahoo ?? {}).some(([kind]) =>
-        now - (yahoo.get(state.yahooSymbol + ":" + kind)?.at ?? 0) >
-          { five: 900000, daily: 21600000, monthly: 86400000 }[kind]
-      );
+      const yahooDue = state.yahooRefresh ||
+        Object.entries(state.yahoo ?? {}).some(([kind]) =>
+          now - (yahoo.get(state.yahooSymbol + ":" + kind)?.at ?? 0) >
+            { five: 900000, daily: 21600000, monthly: 86400000 }[kind]
+        );
       const hourlyDue = !state.hourlyAt &&
         assets.every((m) => cache.get(m.id)?.seeded);
       if (!shortDue && !dailyDue && !yahooDue && !hourlyDue) continue;
@@ -492,6 +495,7 @@ try {
         state.error = null;
         state.errors = {};
         await fallbacks(state);
+        state.yahooRefresh = false;
         await persist(m.id, true);
         console.log(
           JSON.stringify({

@@ -1,6 +1,7 @@
 begin;
-select plan(9);
+select plan(10);
 select ok(not has_function_privilege('anon','asset_rsi_snapshot()','EXECUTE'),'RSI snapshot is private');
+select ok((asset_rsi_snapshot()->>'asOf')~'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$','snapshot timestamps use portable UTC milliseconds');
 select ok(not has_column_privilege('authenticated','rsi_asset_cache','state','SELECT'),'raw collector state is not exposed to the browser');
 select ok(not has_table_privilege('rsi_collector','paper_accounts','SELECT'),'RSI collector cannot read financial accounts');
 select ok(not has_function_privilege('rsi_collector','apply_paper_effects(uuid,integer,bigint,text,jsonb)','EXECUTE'),'RSI collector cannot execute financial commands');

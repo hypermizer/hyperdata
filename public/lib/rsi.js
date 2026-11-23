@@ -121,6 +121,9 @@ export function parseYahooRsi(payload, symbol, interval, now = Date.now()) {
     payload?.chart?.error || !r ||
     String(r.meta?.symbol).toUpperCase() !== symbol.toUpperCase()
   ) throw Error("Yahoo history unavailable or identity mismatch");
+  if (r.meta.dataGranularity !== interval) {
+    throw Error("Yahoo returned a different candle interval");
+  }
   if (symbol.endsWith("-USD") && r.meta.instrumentType !== "CRYPTOCURRENCY") {
     throw Error("Yahoo crypto identity mismatch");
   }
@@ -195,6 +198,7 @@ export function parseYahooRsi(payload, symbol, interval, now = Date.now()) {
     symbol,
     priceBasis: useAdjusted ? "Yahoo adjusted closes" : "Yahoo closes",
     timezone,
+    interval,
   };
 }
 export function computeRsiReadings(state, now = Date.now()) {
