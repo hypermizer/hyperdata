@@ -7,6 +7,24 @@ test("Yahoo proxies preserve native crypto identity and known thousand-unit cont
   assert.equal(rsiProxySymbol({ id: "kFLOKI" }, fallback), "FLOKI-USD");
   assert.equal(rsiProxySymbol({ id: "KAS" }, fallback), "KAS-USD");
 });
+test("listed funds, Indian listings, Shanghai shares and heating oil use the correct Yahoo instruments", () => {
+  for (
+    const [id, symbol] of Object.entries({
+      "xyz:CAMBRICON": "688256.SS",
+      "xyz:RELIANCE": "RELIANCE.NS",
+      "xyz:NIFTY": "^NSEI",
+      "xyz:HO": "HO=F",
+      "xyz:TLT": "TLT",
+    })
+  ) assert.equal(rsiProxySymbol({ id, category: "stocks" }, fallback), symbol);
+  for (const id of ["xyz:JIO", "xyz:SHEIN"]) {
+    assert.equal(rsiProxySymbol({ id, category: "stocks" }, fallback), null);
+  }
+  assert.equal(
+    rsiProxySymbol({ id: "xyz:ANT", category: "stocks" }, fallback),
+    "ANT",
+  );
+});
 test("foreign stock aliases use their verified listing and synthetic DRAM is not an unrelated stock", () => {
   assert.equal(
     rsiProxySymbol({ id: "io:XIAOMI", category: "stocks" }, fallback),

@@ -1,8 +1,24 @@
 export function rsiNeedsRecovery(state, now = Date.now()) {
   if (!state?.seeded) return false;
   if (state.recovering || state.continuityVersion !== 1) return true;
-  // A recent streamed close does not prove that earlier closes were received.
-  // Only a successful history request establishes continuity after downtime.
+  // A recent close alone does not prove continuity. Every elapsed bucket
+  // since the last HTTP verification must have a genuine persisted close.
+  // Sparse markets conservatively require another history request.
   const verified = state.confirmedThrough ?? state.fiveAt ?? 0;
-  return verified < Math.floor(now / 300000) * 300000;
+  const end = Math.floor(now / 300000) * 300000;
+  if (verified >= end) return false;
+  if (!verified) return true;
+  const closes = new Set(
+    (state.five ?? []).filter((p) => p.end === p.time + 300000).map((p) =>
+      p.time
+    ),
+  );
+  for (
+    let time = Math.floor(verified / 300000) * 300000;
+    time < end;
+    time += 300000
+  ) {
+    if (!closes.has(time)) return true;
+  }
+  return false;
 }

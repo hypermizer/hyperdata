@@ -45,6 +45,19 @@ test("reconnect recovery requires proof through the last completed candle", () =
     false,
   );
 });
+test("persisted streaming closes prove continuity only when every elapsed bucket is present", () => {
+  const end = Date.UTC(2026, 10, 23, 17), now = end + 1000;
+  const first = { time: end - 600000, end: end - 300000, close: 100 },
+    last = { time: end - 300000, end, close: 101 };
+  const state = {
+    seeded: true,
+    continuityVersion: 1,
+    confirmedThrough: end - 600000 + 1000,
+  };
+  assert.equal(rsiNeedsRecovery({ ...state, five: [first, last] }, now), false);
+  assert.equal(rsiNeedsRecovery({ ...state, five: [last] }, now), true);
+  assert.equal(rsiNeedsRecovery({ ...state, five: [first] }, now), true);
+});
 test("RSI withholds discontinuous Hyperliquid history while an independent Yahoo series remains usable", () => {
   const start = Date.UTC(2026, 10, 20), now = start + 100 * 300000;
   const five = Array.from(
