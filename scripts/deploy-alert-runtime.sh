@@ -15,7 +15,7 @@ temporary.chmod(0o600)
 temporary.replace(target)
 PY
 sudo -u postgres /usr/lib/postgresql/16/bin/psql -X -h /run/postgresql-hyperdata -p5545 -d hyperdata -vON_ERROR_STOP=1 < runtime/migrations/003_ntfy_only.sql
-if sudo test -s /etc/hyperdata/core.env; then bash scripts/apply-core-migrations.sh; fi
+if sudo test -s /etc/hyperdata/core.env; then bash scripts/apply-core-migrations.sh; bash scripts/install-rsi.sh; fi
 release="$(git rev-parse --short HEAD)-$(date -u +%Y%m%dT%H%M%S)"
 release_path="/opt/hyperdata-runtime/releases/$release"
 sudo install -d -m 0755 "$release_path" /opt/hyperdata-runtime/cache
@@ -29,7 +29,7 @@ sudo cp scripts/price-stream/*.ts "$release_path/scripts/price-stream/"
 sudo install -d "$release_path/scripts/lib"
 sudo cp scripts/refresh-asset-analytics.mjs "$release_path/scripts/"
 sudo cp scripts/lib/{asset-analytics-refresh,local-data}.js "$release_path/scripts/lib/"
-sudo env DENO_DIR=/opt/hyperdata-runtime/cache /usr/local/bin/deno cache --frozen --config "$release_path/supabase/functions/deno.json" "$release_path/runtime/api.ts" "$release_path/runtime/monitor.ts" "$release_path/runtime/watchdog.ts" "$release_path/runtime/liquidation-collector.ts" "$release_path/runtime/owner-backend.ts" "$release_path/runtime/core-worker.ts" "$release_path/runtime/core-maintenance.ts" "$release_path/runtime/market-history.ts" "$release_path/runtime/archive-mark-history.ts" "$release_path/runtime/pair-worker.ts"
+sudo env DENO_DIR=/opt/hyperdata-runtime/cache /usr/local/bin/deno cache --frozen --config "$release_path/supabase/functions/deno.json" "$release_path/runtime/api.ts" "$release_path/runtime/monitor.ts" "$release_path/runtime/watchdog.ts" "$release_path/runtime/liquidation-collector.ts" "$release_path/runtime/owner-backend.ts" "$release_path/runtime/core-worker.ts" "$release_path/runtime/core-maintenance.ts" "$release_path/runtime/market-history.ts" "$release_path/runtime/archive-mark-history.ts" "$release_path/runtime/pair-worker.ts" "$release_path/runtime/rsi-collector.js"
 sudo chown -R root:root "$release_path" /opt/hyperdata-runtime/cache
 sudo chmod -R a+rX "$release_path" /opt/hyperdata-runtime/cache
 sudo ln -sfn "$release_path" /opt/hyperdata-runtime/current.next
@@ -73,5 +73,11 @@ fi
 if sudo test -s /etc/hyperdata/archive-marks.env; then
  sudo systemctl enable hyperdata-archive-marks
  sudo systemctl restart hyperdata-archive-marks
+fi
+if sudo test -s /etc/hyperdata/rsi.env; then
+ sudo install -m 0644 scripts/systemd/hyperdata-rsi.service /etc/systemd/system/
+ sudo systemctl daemon-reload
+ sudo systemctl enable hyperdata-rsi
+ sudo systemctl restart hyperdata-rsi
 fi
 printf 'Deployed Hyperdata runtime release %s\n' "$release"

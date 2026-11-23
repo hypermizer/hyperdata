@@ -6,6 +6,7 @@ Deno.test("owner backend exposes only app data and commands, excluding auth/admi
       "/rest/v1/watchlist_items",
       "/rest/v1/comparison_preferences",
       "/rest/v1/pair_view_preferences",
+      "/rest/v1/rpc/asset_rsi_snapshot",
       "/rest/v1/martingale_view_preferences",
       "/rest/v1/rpc/pair_mark_history",
       "/rest/v1/paper_positions",

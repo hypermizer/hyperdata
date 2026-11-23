@@ -60,6 +60,8 @@ The application backend uses a private Unix-socket PostgREST service and local f
 
 The **MARTINGALE** view plans a leveraged position with configurable drawdown adds, a cash budget, and historical price/P&L charts. It shows weighted entry, net break-even, margin repair, and liquidation estimates at each stage. Plans save privately on the server. See the [planner model and validation](docs/martingale.md).
 
+The **RSI** view compares all assets across the seven dot intervals plus monthly and yearly RSI(14), with Yahoo Finance fallback where Hyperliquid history is insufficient. A shared collector maintains completed-candle calculations; every cell identifies its source and timing. See [RSI data and operations](docs/rsi.md).
+
 ## Local development
 
 ```bash

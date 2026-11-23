@@ -9,6 +9,7 @@ const owner = "00000000-0000-0000-0000-000000000777",
   email = "jasonblick@zohomail.com";
 const f = localDataFetch(socket);
 const service = await signLocalToken(secret, { role: "service_role" });
+const rsiCollector=await signLocalToken(secret,{role:"rsi_collector"});
 const token = await signLocalToken(secret, {
   role: "authenticated",
   sub: owner,
@@ -30,6 +31,15 @@ async function call(
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 }
+Deno.test("RSI snapshots expose computed values but protect raw history and collector privileges",async()=>{
+  let r=await call("rsi_asset_cache",rsiCollector,"POST",{asset:"RSI_REST",readings:[{frame:"5m",value:61.5,source:"hyperliquid",samples:250}],state:{five:[{time:1,end:2,close:100}]}});
+  assertEquals(r.status,201);await r.body?.cancel();
+  r=await call("rpc/asset_rsi_snapshot",token,"POST",{});const d=await r.json();
+  assertEquals(d.rows.find((x:{asset:string})=>x.asset==="RSI_REST").readings[0].value,61.5);
+  assertEquals(Object.hasOwn(d.rows[0],"state"),false);
+  r=await call("rsi_asset_cache?select=state",token);assertEquals(r.status,403);await r.body?.cancel();
+  r=await call("paper_accounts",rsiCollector);assertEquals(r.status,403);await r.body?.cancel();
+});
 Deno.test("local REST preserves RLS, financial RPCs, empty DELETE, and forged-token denial", async () => {
   let r = await call("watchlist_items", "invalid");
   assertEquals(r.status, 401);

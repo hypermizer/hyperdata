@@ -40,6 +40,7 @@ const rpcs = new Set([
   "paper_fee_volume",
   "asset_history_updates",
   "asset_mark_reference_snapshot",
+  "asset_rsi_snapshot",
   "mark_reference_health",
   "pair_account_snapshot",
   "pair_mark_history",

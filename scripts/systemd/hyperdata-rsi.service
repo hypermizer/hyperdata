@@ -1,0 +1,26 @@
+[Unit]
+Description=Hyperdata all-asset RSI collector and Yahoo history fallback
+Requires=hyperdata-data.service
+After=hyperdata-data.service network-online.target
+StartLimitIntervalSec=0
+[Service]
+User=hyperdata-rsi
+Group=hyperdata-data
+WorkingDirectory=/opt/hyperdata-runtime/current
+EnvironmentFile=/etc/hyperdata/rsi.env
+Environment=DENO_DIR=/opt/hyperdata-runtime/cache
+ExecStart=/usr/local/bin/deno run --cached-only --frozen --config supabase/functions/deno.json --allow-env --allow-net=unix:/run/hyperdata-data/rest.sock,api.hyperliquid.xyz:443,query1.finance.yahoo.com:443 --allow-read=/opt/hyperdata-runtime,/run/hyperdata-data --allow-write=/run/hyperdata-data runtime/rsi-collector.js
+Restart=always
+RestartSec=15
+TimeoutStopSec=35
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=768M
+TasksMax=48
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target
