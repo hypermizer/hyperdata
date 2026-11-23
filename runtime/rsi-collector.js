@@ -1,3 +1,4 @@
+import { rsiYahooRefreshDue } from "./rsi-scheduling.js";
 import { createServiceClient } from "../supabase/functions/_shared/database.ts";
 import { fetchAllMarkets } from "../public/lib/hyperliquid.js";
 import { yahooSymbolForAsset } from "../supabase/functions/_shared/asset-identity.ts";
@@ -204,7 +205,11 @@ async function yahooData(symbol, kind) {
   return data;
 }
 async function fallbacks(state) {
-  if (!state.yahooSymbol) return;
+  state.yahooAttemptAt = Date.now();
+  if (!state.yahooSymbol) {
+    state.yahoo = {};
+    return;
+  }
   const readings = computeRsiReadings({ ...state, yahoo: {} }, Date.now()),
     groups = new Set();
   for (const r of readings.filter((x) => x.value === null)) {
@@ -217,6 +222,9 @@ async function fallbacks(state) {
     );
   }
   state.yahoo ??= {};
+  for (const kind of Object.keys(state.yahoo)) {
+    if (!groups.has(kind)) delete state.yahoo[kind];
+  }
   state.yahooError = null;
   for (const kind of groups) {
     try {
@@ -448,8 +456,8 @@ assets = await fetchAllMarkets(hlFetch, {
   requireAnnotations: true,
   requireComplete: true,
 });
-const supported=new Set(assets.map(m=>m.id));
-for(const id of cache.keys())if(!supported.has(id))cache.delete(id);
+const supported = new Set(assets.map((m) => m.id));
+for (const id of cache.keys()) if (!supported.has(id)) cache.delete(id);
 // Warm common examples first, then every remaining asset without a watchlist restriction.
 const first = ["xyz:NVDA", "xyz:AMD", "xyz:XYZ100"];
 assets.sort((a, b) =>
@@ -652,11 +660,7 @@ try {
         shortDue = cold || state.recovering ||
           now - (state.fiveAt ?? 0) > 2700000,
         dailyDue = cold || now - (state.dailyAt ?? 0) > 21600000;
-      const yahooDue = state.yahooRefresh ||
-        Object.entries(state.yahoo ?? {}).some(([kind]) =>
-          now - (yahoo.get(state.yahooSymbol + ":" + kind)?.at ?? 0) >
-            { five: 900000, daily: 21600000, monthly: 86400000 }[kind]
-        );
+      const yahooDue = rsiYahooRefreshDue(state, yahoo, now);
       const hourlyDue = !state.hourlyAt &&
         assets.every((m) =>
           cache.get(m.id)?.seeded && !cache.get(m.id)?.recovering &&
