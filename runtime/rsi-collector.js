@@ -3,6 +3,7 @@ import { fetchAllMarkets } from "../public/lib/hyperliquid.js";
 import { yahooSymbolForAsset } from "../supabase/functions/_shared/asset-identity.ts";
 import { rsiProxySymbol } from "./rsi-symbols.js";
 import { rsiTradeFrame } from "./rsi-trades.js";
+import { fillRsiCandles, rsiQuietCloses } from "./rsi-candles.js";
 import { rsiNeedsRecovery, rsiShouldRestoreClose } from "./rsi-recovery.js";
 import {
   computeRsiReadings,
@@ -21,7 +22,7 @@ const cache = new Map(),
   pending = new Map(),
   dirty = new Set();
 const closeWrites = new Map();
-const acknowledged = new Set(), tradeBook = new Map();
+const acknowledged = new Set(), tradeBook = new Map(), subscribedAt = new Map();
 let assets = [],
   stopping = false,
   socket = null,
@@ -69,7 +70,8 @@ async function hlFetch(url, init = {}) {
 }
 async function hlCandles(asset, interval, count) {
   const now = Date.now(),
-    step = { "5m": 300000, "1h": 3600000, "1d": 86400000 }[interval];
+    step = { "5m": 300000, "1h": 3600000, "1d": 86400000 }[interval],
+    from = interval === "1d" ? 0 : now - count * step;
   const response = await hlFetch("https://api.hyperliquid.xyz/info", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -78,15 +80,22 @@ async function hlCandles(asset, interval, count) {
       req: {
         coin: asset,
         interval,
-        startTime: interval === "1d" ? 0 : now - count * step,
+        startTime: from,
         endTime: now,
       },
     }),
   });
   if (!response.ok) throw Error("Hyperliquid history HTTP " + response.status);
   return Object.assign(
-    parseHyperliquidRsi(await response.json(), asset, interval, now),
-    { verifiedThrough: now },
+    fillRsiCandles(
+      [],
+      parseHyperliquidRsi(await response.json(), asset, interval, now),
+      step,
+      from,
+      now,
+      5000,
+    ),
+    { verifiedThrough: now, verifiedFrom: from },
   );
 }
 async function repairShort(asset, state, cold = false) {
@@ -97,9 +106,14 @@ async function repairShort(asset, state, cold = false) {
     "5m",
     cold ? 1800 : gap > 19 * 3600000 ? 5000 : 300,
   );
-  state.five = gap > 16 * 86400000 && !cold
-    ? rows
-    : mergeRsiPoints(state.five ?? [], rows, 5000);
+  state.five = fillRsiCandles(
+    gap > 16 * 86400000 && !cold ? [] : state.five ?? [],
+    rows,
+    300000,
+    rows.verifiedFrom,
+    rows.verifiedThrough,
+    5000,
+  );
   if (state.hourly?.length) {
     state.hourly = gap > 16 * 86400000 || (state.continuityVersion ?? 0) < 3
       ? await hlCandles(asset, "1h", 1600)
@@ -129,7 +143,7 @@ async function repairShort(asset, state, cold = false) {
   }
   state.fiveAt = rows.verifiedThrough;
   state.confirmedThrough = rows.verifiedThrough;
-  state.continuityVersion = 4;
+  state.continuityVersion = 5;
   state.recovering =
     Math.max(state.five.at(-1)?.end ?? 0, state.confirmedThrough) <
       Math.floor(Date.now() / 300000) * 300000;
@@ -288,6 +302,7 @@ function connect() {
   socketAt = Date.now();
   lastMarketFrame = 0;
   acknowledged.clear();
+  subscribedAt.clear();
   wsError = null;
   ws.onopen = async () => {
     failures = 0;
@@ -324,8 +339,13 @@ function connect() {
       } else if (data.channel === "subscriptionResponse") {
         const coin = data.data?.subscription?.coin;
         if (coin) {
-          if (data.data.method === "unsubscribe") acknowledged.delete(coin);
-          else acknowledged.add(coin);
+          if (data.data.method === "unsubscribe") {
+            acknowledged.delete(coin);
+            subscribedAt.delete(coin);
+          } else {
+            acknowledged.add(coin);
+            subscribedAt.set(coin, Date.now());
+          }
         }
       } else if (data.channel === "error") throw Error(String(data.data));
     } catch (e) {
@@ -455,6 +475,24 @@ for (const m of assets) {
     yahooRefresh: true,
   });
   const initialized = cache.get(m.id);
+  for (
+    const [key, step, through] of [
+      ["five", 300000, initialized.confirmedThrough ?? initialized.fiveAt],
+      ["daily", 86400000, initialized.dailyAt],
+      ["hourly", 3600000, initialized.hourlyAt],
+    ]
+  ) {
+    if (through && initialized[key]?.length) {
+      initialized[key] = fillRsiCandles(
+        [],
+        initialized[key],
+        step,
+        initialized[key][0].time,
+        through,
+        5000,
+      );
+    }
+  }
   initialized.dailyRecovering = initialized.seeded &&
     (initialized.dailyAt ?? 0) < Math.floor(Date.now() / 86400000) * 86400000;
   if (rsiNeedsRecovery(initialized) || initialized.dailyRecovering) {
@@ -540,6 +578,19 @@ const timer = setInterval(async () => {
       ) {
         commit(asset, point);
         pending.delete(asset);
+      }
+    }
+    if (
+      socket?.readyState === WebSocket.OPEN &&
+      Date.now() - lastMarketFrame < 65000
+    ) {
+      for (const m of assets) {
+        const state = cache.get(m.id),
+          quiet = rsiQuietCloses(state, subscribedAt.get(m.id));
+        if (quiet === null) {
+          state.recovering = true;
+          dirty.add(m.id);
+        } else for (const point of quiet) commit(m.id, point);
       }
     }
     for (const asset of [...dirty].slice(0, 30)) {

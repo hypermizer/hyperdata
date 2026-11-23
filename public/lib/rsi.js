@@ -266,7 +266,8 @@ export function computeRsiReadings(state, now = Date.now()) {
       value = recovering ? null : wilderRsi(primary.map((p) => p.close)),
       source = "hyperliquid",
       symbol = state.asset,
-      priceBasis = "Hyperliquid trade closes",
+      priceBasis =
+        "Hyperliquid trade closes; no-trade intervals retain the last close",
       fetchedAt = short
         ? Math.max(state.fiveAt ?? 0, state.streamAt ?? 0)
         : Math.max(state.dailyAt ?? 0, state.streamAt ?? 0),
