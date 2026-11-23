@@ -2,7 +2,7 @@ import { createServiceClient } from "../supabase/functions/_shared/database.ts";
 import { fetchAllMarkets } from "../public/lib/hyperliquid.js";
 import { yahooSymbolForAsset } from "../supabase/functions/_shared/asset-identity.ts";
 import { rsiProxySymbol } from "./rsi-symbols.js";
-import { acceptRsiTrade } from "./rsi-trades.js";
+import { rsiTradeFrame } from "./rsi-trades.js";
 import { rsiNeedsRecovery, rsiShouldRestoreClose } from "./rsi-recovery.js";
 import {
   computeRsiReadings,
@@ -101,7 +101,7 @@ async function repairShort(asset, state, cold = false) {
     ? rows
     : mergeRsiPoints(state.five ?? [], rows, 5000);
   if (state.hourly?.length) {
-    state.hourly = gap > 16 * 86400000 || state.continuityVersion !== 3
+    state.hourly = gap > 16 * 86400000 || (state.continuityVersion ?? 0) < 3
       ? await hlCandles(asset, "1h", 1600)
       : mergeRsiPoints(
         state.hourly,
@@ -123,7 +123,7 @@ async function repairShort(asset, state, cold = false) {
   );
   state.fiveAt = rows.verifiedThrough;
   state.confirmedThrough = rows.verifiedThrough;
-  state.continuityVersion = 3;
+  state.continuityVersion = 4;
   state.recovering =
     Math.max(state.five.at(-1)?.end ?? 0, state.confirmedThrough) <
       Math.floor(Date.now() / 300000) * 300000;
@@ -230,21 +230,13 @@ async function persist(asset, includeState = false) {
 }
 function acceptTrades(trades) {
   if (!Array.isArray(trades)) throw Error("Invalid trade frame");
-  const updates = new Map();
-  for (const trade of trades) {
-    if (!cache.has(trade?.coin)) continue;
-    const update = acceptRsiTrade(tradeBook, trade);
-    if (update) updates.set(update.asset + ":" + update.point.time, update);
-  }
-  for (const { asset, point } of updates.values()) {
-    if (point.end <= Date.now()) {
-      commit(asset, point);
-      continue;
-    }
-    const old = pending.get(asset);
-    if (old && old.time < point.time) commit(asset, old);
-    if (!old || point.time >= old.time) pending.set(asset, point);
-  }
+  for (
+    const { asset, point } of rsiTradeFrame(
+      tradeBook,
+      pending,
+      trades.filter((t) => cache.has(t?.coin)),
+    )
+  ) commit(asset, point);
 }
 function commit(asset, point, restoring = false) {
   if (point.end > Date.now()) return;

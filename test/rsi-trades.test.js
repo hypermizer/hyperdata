@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { acceptRsiTrade } from "../runtime/rsi-trades.js";
+import { acceptRsiTrade, rsiTradeFrame } from "../runtime/rsi-trades.js";
 test("trade-derived closes preserve wire execution order and ignore duplicate hash IDs", () => {
   const book = new Map(),
     now = Date.UTC(2026, 10, 23, 17, 30),
@@ -23,6 +23,39 @@ test("trade-derived closes preserve wire execution order and ignore duplicate ha
   const correction = acceptRsiTrade(book, { ...base, px: "103", tid: 5 }, now);
   assert.equal(correction.point.end, now);
   assert.equal(correction.point.close, 103);
+});
+test("a late final trade removes the stale pending value before the next candle can replay it", () => {
+  const book = new Map(),
+    pending = new Map(),
+    end = Date.UTC(2026, 10, 23, 17, 40),
+    base = { coin: "BTC", time: end - 1, px: "61736", tid: 9 };
+  assert.deepEqual(rsiTradeFrame(book, pending, [base], end - 1), []);
+  const final = rsiTradeFrame(
+    book,
+    pending,
+    [{ ...base, px: "61742", tid: 1 }],
+    end + 1,
+  );
+  assert.equal(final.at(-1).point.close, 61742);
+  assert.equal(pending.size, 0);
+  assert.deepEqual(
+    rsiTradeFrame(book, pending, [{
+      ...base,
+      time: end + 2,
+      px: "61743",
+      tid: 7,
+    }], end + 3),
+    [],
+  );
+  assert.equal(pending.get("BTC").close, 61743);
+  const late = rsiTradeFrame(
+    book,
+    pending,
+    [{ ...base, px: "61744", tid: 8 }],
+    end + 4,
+  );
+  assert.equal(late.at(-1).point.close, 61744);
+  assert.equal(pending.get("BTC").time, end);
 });
 test("trade buckets retain bounded late-correction history and reject invalid prices or timestamps", () => {
   const book = new Map(),

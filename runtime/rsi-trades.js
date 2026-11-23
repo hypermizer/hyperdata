@@ -43,3 +43,24 @@ export function acceptRsiTrade(book, trade, now = Date.now()) {
     point: { time: row.time, end: row.end, close: row.close },
   };
 }
+export function rsiTradeFrame(book, pending, trades, now = Date.now()) {
+  const updates = new Map(), closed = [];
+  for (const trade of trades) {
+    const update = acceptRsiTrade(book, trade, now);
+    if (update) updates.set(update.asset + ":" + update.point.time, update);
+  }
+  for (const { asset, point } of updates.values()) {
+    const old = pending.get(asset);
+    if (old && old.time < point.time) {
+      if (old.end <= now) closed.push({ asset, point: old });
+      pending.delete(asset);
+    }
+    if (point.end <= now) {
+      // A late final trade supersedes the forming value. Remove that value
+      // so the timer or the next bucket cannot replay it over this close.
+      if (old?.time === point.time) pending.delete(asset);
+      closed.push({ asset, point });
+    } else if (!old || point.time >= old.time) pending.set(asset, point);
+  }
+  return closed;
+}
