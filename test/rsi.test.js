@@ -7,6 +7,8 @@ import {
   parseYahooRsi,
   rsiBars,
   rsiBucket,
+  rsiCalendarTime,
+  rsiUtcTime,
   wilderRsi,
 } from "../public/lib/rsi.js";
 import { sortRsiRows } from "../public/rsi.js";
@@ -225,6 +227,43 @@ test("a first listing year contributes its genuine completed year-end close", ()
   assert.equal(reading.samples, 15);
   assert.equal(reading.value, 100);
   assert.equal(reading.source, "yahoo");
+});
+
+test("Yahoo Asian calendar completion and New York DST boundaries use the exchange clock", () => {
+  const now = Date.UTC(2026, 10, 23, 17), points = [];
+  for (let day = 1; day <= 23; day++) {
+    points.push({
+      time: Date.UTC(2026, 10, day),
+      end: Date.UTC(2026, 10, day + 1),
+      close: 100 + day,
+    });
+  }
+  const reading = computeRsiReadings({
+    asset: "io:XIAOMI",
+    seeded: true,
+    yahoo: {
+      daily: {
+        points,
+        symbol: "1810.HK",
+        timezone: "Asia/Hong_Kong",
+        priceBasis: "adjusted",
+      },
+    },
+  }, now).find((r) => r.frame === "1d");
+  assert.equal(reading.samples, 23);
+  assert.equal(reading.closedAt, Date.UTC(2026, 10, 23, 16));
+  assert.equal(
+    rsiUtcTime(Date.UTC(2024, 3, 1), "America/New_York"),
+    Date.UTC(2024, 3, 1, 4),
+  );
+  assert.equal(
+    rsiUtcTime(Date.UTC(2024, 0, 1), "America/New_York"),
+    Date.UTC(2024, 0, 1, 5),
+  );
+  assert.equal(
+    rsiCalendarTime(Date.UTC(2026, 10, 23, 17), "Asia/Hong_Kong"),
+    Date.UTC(2026, 10, 24, 1),
+  );
 });
 test("late close corrections replace the old point and stable sorting keeps missing readings last", () => {
   assert.deepEqual(

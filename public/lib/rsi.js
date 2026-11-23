@@ -9,6 +9,47 @@ export const RSI_FRAMES = [
   { key: "10m", label: "10M", ms: 600000 },
   { key: "5m", label: "5M", ms: 300000 },
 ];
+const zoneFormats = new Map();
+export function rsiCalendarTime(time, timezone = "UTC") {
+  if (!zoneFormats.has(timezone)) {
+    zoneFormats.set(
+      timezone,
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: timezone,
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+        hour: "numeric",
+        minute: "numeric",
+        second: "numeric",
+        hourCycle: "h23",
+      }),
+    );
+  }
+  const p = Object.fromEntries(
+    zoneFormats.get(timezone).formatToParts(new Date(time)).map(
+      (p) => [p.type, p.value],
+    ),
+  );
+  return Date.UTC(
+    Number(p.year),
+    Number(p.month) - 1,
+    Number(p.day),
+    Number(p.hour),
+    Number(p.minute),
+    Number(p.second),
+    new Date(time).getUTCMilliseconds(),
+  );
+}
+export function rsiUtcTime(calendarTime, timezone = "UTC") {
+  let time = calendarTime;
+  for (let i = 0; i < 4; i++) {
+    const difference = calendarTime - rsiCalendarTime(time, timezone);
+    if (Math.abs(difference) < 1) return time;
+    time += difference;
+  }
+  throw Error("Unverified Yahoo calendar boundary");
+}
 export function wilderRsi(closes, period = 14) {
   if (!Number.isInteger(period) || period < 1) {
     throw Error("Invalid RSI period");
@@ -133,6 +174,7 @@ export function parseYahooRsi(payload, symbol, interval, now = Date.now()) {
   const useAdjusted = interval !== "5m" && Array.isArray(adjusted);
   const closes = useAdjusted ? adjusted : quote, points = [];
   const timezone = r.meta.exchangeTimezoneName ?? "UTC";
+  const calendarNow = interval === "5m" ? now : rsiCalendarTime(now, timezone);
   let formatter;
   try {
     formatter = new Intl.DateTimeFormat("en-US", {
@@ -179,12 +221,12 @@ export function parseYahooRsi(payload, symbol, interval, now = Date.now()) {
           regular?.start * 1000 >= timestamp &&
           regular.end * 1000 + 30000 <= now
         ) {
-          end = regular.end * 1000;
+          end = rsiCalendarTime(regular.end * 1000, timezone);
           sessionComplete = true;
         } else continue;
       }
     }
-    if (end <= now) {
+    if (end <= calendarNow) {
       points.push({
         time,
         end,
@@ -199,6 +241,7 @@ export function parseYahooRsi(payload, symbol, interval, now = Date.now()) {
     priceBasis: useAdjusted ? "Yahoo adjusted closes" : "Yahoo closes",
     timezone,
     interval,
+    calendarVersion: 1,
   };
 }
 export function computeRsiReadings(state, now = Date.now()) {
@@ -220,7 +263,8 @@ export function computeRsiReadings(state, now = Date.now()) {
       priceBasis = "Hyperliquid trade closes",
       fetchedAt = short
         ? Math.max(state.fiveAt ?? 0, state.streamAt ?? 0)
-        : Math.max(state.dailyAt ?? 0, state.streamAt ?? 0);
+        : Math.max(state.dailyAt ?? 0, state.streamAt ?? 0),
+      calendarZone = null;
     if (value === null) {
       const fallback = short
         ? state.yahoo?.five
@@ -228,10 +272,11 @@ export function computeRsiReadings(state, now = Date.now()) {
         ? state.yahoo?.monthly
         : state.yahoo?.daily;
       if (fallback) {
+        calendarZone = !short ? fallback.timezone ?? "UTC" : null;
         bars = rsiBars(
           fallback.points,
           frame.key,
-          now,
+          calendarZone ? rsiCalendarTime(now, calendarZone) : now,
         );
         value = wilderRsi(bars.map((p) => p.close));
         source = "yahoo";
@@ -247,7 +292,11 @@ export function computeRsiReadings(state, now = Date.now()) {
       symbol: value === null ? null : symbol,
       priceBasis,
       samples: bars.length,
-      closedAt: bars.at(-1)?.end ?? null,
+      closedAt: bars.length
+        ? (calendarZone
+          ? rsiUtcTime(bars.at(-1).end, calendarZone)
+          : bars.at(-1).end)
+        : null,
       checkedAt: now,
       fetchedAt,
       status: value === null

@@ -90,11 +90,16 @@ async function yahooData(symbol, kind) {
     old = yahoo.get(key),
     ttl = { five: 900000, daily: 21600000, monthly: 86400000 }[kind],
     interval = { five: "5m", daily: "1d", monthly: "1mo" }[kind];
-  if (old && old.data.interval === interval && Date.now() - old.at < ttl) {
+  if (
+    old && old.data.interval === interval && old.data.calendarVersion === 1 &&
+    Date.now() - old.at < ttl
+  ) {
     return old.data;
   }
   if (Date.now() < yahooPause) {
-    if (old?.data.interval === interval) return old.data;
+    if (old?.data.interval === interval && old.data.calendarVersion === 1) {
+      return old.data;
+    }
     throw Error("Yahoo retry cooldown");
   }
   const start = Math.max(Date.now(), nextYahoo);
@@ -276,10 +281,16 @@ async function heartbeat(error = null) {
   );
 }
 async function restore() {
-  const rows = check(
-    await client.from("rsi_asset_cache").select("asset,state"),
-  );
-  for (const row of rows ?? []) cache.set(row.asset, row.state);
+  // Seed state is intentionally private and can exceed one REST response.
+  // Five rows stay below the response cap even at the database's per-row limit.
+  for (let from = 0;; from += 5) {
+    const rows = check(
+      await client.from("rsi_asset_cache").select("asset,state").order("asset")
+        .range(from, from + 4),
+    );
+    for (const row of rows ?? []) cache.set(row.asset, row.state);
+    if ((rows ?? []).length < 5) break;
+  }
   const minimum = Math.min(
     Date.now(),
     ...[...cache.values()].map((s) => s.fiveAt ?? Date.now()),
@@ -289,7 +300,7 @@ async function restore() {
       await client.from("rsi_candle_closes").select("*").gte(
         "time_ms",
         minimum - 300000,
-      ).order("time_ms").range(from, from + 999),
+      ).order("time_ms").order("asset").range(from, from + 999),
     );
     for (const p of saved ?? []) {
       if (cache.has(p.asset)) {
@@ -304,9 +315,11 @@ async function restore() {
   }
   closeWrites.clear();
   dirty.clear();
-  for (let from = 0;; from += 500) {
+  for (let from = 0;; from += 5) {
     const rows = check(
-      await client.from("rsi_yahoo_cache").select("*").range(from, from + 499),
+      await client.from("rsi_yahoo_cache").select("*").order("symbol").order(
+        "kind",
+      ).range(from, from + 4),
     );
     for (const row of rows ?? []) {
       yahoo.set(row.symbol + ":" + row.kind, {
@@ -314,8 +327,14 @@ async function restore() {
         data: row.data,
       });
     }
-    if ((rows ?? []).length < 500) break;
+    if ((rows ?? []).length < 5) break;
   }
+  console.log(
+    JSON.stringify({
+      restoredAssets: cache.size,
+      restoredYahooSeries: yahoo.size,
+    }),
+  );
 }
 await restore();
 assets = await fetchAllMarkets(hlFetch, {
@@ -334,6 +353,7 @@ for (const m of assets) {
   for (const kind of ["five", "daily", "monthly"]) {
     const entry = yahoo.get(symbol + ":" + kind);
     if (
+      entry?.data.calendarVersion === 1 &&
       entry?.data.interval === { five: "5m", daily: "1d", monthly: "1mo" }[kind]
     ) saved[kind] = { ...entry.data, fetchedAt: entry.at };
   }
