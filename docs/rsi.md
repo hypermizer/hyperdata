@@ -18,6 +18,8 @@ Initial warm-up is deliberately rate limited and is reported as an initialized-a
 
 After a restart or reconnect, one recent streamed close alone does not establish continuity. Every elapsed candle bucket since the previous HTTP verification must have a persisted close; otherwise the collector prioritizes history requests to repair potential gaps and withholds affected Hyperliquid readings until verified. An independent Yahoo series can still supply a labeled fallback during recovery. Stream health requires subscription acknowledgements and actual market-data frames, rather than heartbeat responses alone.
 
+Journal restoration respects each asset's HTTP verification watermark. An old streamed close cannot overwrite a newer REST correction on restart; only closes completed after that asset's verified history are replayed.
+
 References: [Hyperliquid candle snapshots](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint), [rate limits](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/rate-limits-and-user-limits), [Wilder RSI](https://ta-lib.github.io/ta-doc/indicator/RSI.htm), and [RSI's 15-observation lookback](https://ta-lib.github.io/ta-lib-python/func.html).
 
 Validation covers the standard Wilder example, zero/flat/one-sided prices, UTC aggregation, leap-month and Monday-week boundaries, annual history, exchange-local Yahoo dates, session completion, strict source separation, incomplete candles, identity rejection, late corrections and stable missing-value sorting. Disposable database and REST tests verify private snapshots, raw-state restrictions, durable reading updates, and the collector's lack of financial privileges.

@@ -22,3 +22,8 @@ export function rsiNeedsRecovery(state, now = Date.now()) {
   }
   return false;
 }
+export function rsiShouldRestoreClose(state, point) {
+  // HTTP repairs are authoritative for closes completed before that request.
+  // An older journal entry must never overwrite a corrected history seed.
+  return point.time + 300000 > (state.confirmedThrough ?? state.fiveAt ?? 0);
+}

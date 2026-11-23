@@ -2,7 +2,7 @@ import { createServiceClient } from "../supabase/functions/_shared/database.ts";
 import { fetchAllMarkets } from "../public/lib/hyperliquid.js";
 import { yahooSymbolForAsset } from "../supabase/functions/_shared/asset-identity.ts";
 import { rsiProxySymbol } from "./rsi-symbols.js";
-import { rsiNeedsRecovery } from "./rsi-recovery.js";
+import { rsiNeedsRecovery, rsiShouldRestoreClose } from "./rsi-recovery.js";
 import {
   computeRsiReadings,
   mergeRsiPoints,
@@ -104,13 +104,17 @@ async function repairShort(asset, state, cold = false) {
       ? await hlCandles(asset, "1h", 1600)
       : mergeRsiPoints(
         state.hourly,
-        rsiBars(state.five, "1h", Date.now(), state.five[0]?.time),
+        rsiBars(state.five, "1h", Date.now(), state.five[0]?.time).filter((p) =>
+          p.end > (state.hourlyAt ?? 0)
+        ),
         2000,
       );
   }
   state.daily = mergeRsiPoints(
     state.daily ?? [],
-    rsiBars(state.five, "1d", Date.now(), state.five[0]?.time),
+    rsiBars(state.five, "1d", Date.now(), state.five[0]?.time).filter((p) =>
+      p.end > (state.dailyAt ?? 0)
+    ),
     5000,
   );
   state.fiveAt = rows.verifiedThrough;
@@ -255,13 +259,17 @@ function commit(asset, point, restoring = false) {
   if (state.hourly?.length) {
     state.hourly = mergeRsiPoints(
       state.hourly,
-      rsiBars(state.five, "1h", Date.now(), state.five[0]?.time),
+      rsiBars(state.five, "1h", Date.now(), state.five[0]?.time).filter((p) =>
+        p.end > (state.hourlyAt ?? 0)
+      ),
       2000,
     );
   }
   state.daily = mergeRsiPoints(
     state.daily ?? [],
-    rsiBars(state.five, "1d", Date.now(), state.five[0]?.time),
+    rsiBars(state.five, "1d", Date.now(), state.five[0]?.time).filter((p) =>
+      p.end > (state.dailyAt ?? 0)
+    ),
     5000,
   );
   dirty.add(asset);
@@ -368,7 +376,10 @@ async function restore() {
       ).order("time_ms").order("asset").range(from, from + 999),
     );
     for (const p of saved ?? []) {
-      if (cache.has(p.asset)) {
+      if (
+        cache.has(p.asset) &&
+        rsiShouldRestoreClose(cache.get(p.asset), { time: Number(p.time_ms) })
+      ) {
         commit(p.asset, {
           time: Number(p.time_ms),
           end: Number(p.time_ms) + 300000,

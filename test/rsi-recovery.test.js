@@ -1,7 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { rsiNeedsRecovery } from "../runtime/rsi-recovery.js";
+import {
+  rsiNeedsRecovery,
+  rsiShouldRestoreClose,
+} from "../runtime/rsi-recovery.js";
 import { computeRsiReadings } from "../public/lib/rsi.js";
+test("restart journal replay cannot overwrite an HTTP-corrected close", () => {
+  const end = Date.UTC(2026, 10, 23, 17),
+    state = { confirmedThrough: end + 240000 };
+  assert.equal(rsiShouldRestoreClose(state, { time: end - 300000 }), false);
+  assert.equal(rsiShouldRestoreClose(state, { time: end }), true);
+  assert.equal(
+    rsiShouldRestoreClose({ fiveAt: end }, { time: end - 300000 }),
+    false,
+  );
+  assert.equal(rsiShouldRestoreClose({}, { time: end }), true);
+});
 test("reconnect recovery requires proof through the last completed candle", () => {
   const now = Date.UTC(2026, 10, 23, 17, 2), end = Date.UTC(2026, 10, 23, 17);
   assert.equal(rsiNeedsRecovery({ seeded: false }, now), false);
