@@ -2,6 +2,7 @@ import { createServiceClient } from "../supabase/functions/_shared/database.ts";
 import { fetchAllMarkets } from "../public/lib/hyperliquid.js";
 import { yahooSymbolForAsset } from "../supabase/functions/_shared/asset-identity.ts";
 import { rsiProxySymbol } from "./rsi-symbols.js";
+import { acceptRsiTrade } from "./rsi-trades.js";
 import { rsiNeedsRecovery, rsiShouldRestoreClose } from "./rsi-recovery.js";
 import {
   computeRsiReadings,
@@ -20,7 +21,7 @@ const cache = new Map(),
   pending = new Map(),
   dirty = new Set();
 const closeWrites = new Map();
-const acknowledged = new Set();
+const acknowledged = new Set(), tradeBook = new Map();
 let assets = [],
   stopping = false,
   socket = null,
@@ -31,7 +32,7 @@ let assets = [],
   yahooPause = 0,
   reconnectAt = 0,
   failures = 0;
-let lastCandleFrame = 0, wsError = null, lastWsWarning = 0, socketAt = 0;
+let lastMarketFrame = 0, wsError = null, lastWsWarning = 0, socketAt = 0;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const check = (result) => {
   if (result.error) throw Error(result.error.message);
@@ -100,7 +101,7 @@ async function repairShort(asset, state, cold = false) {
     ? rows
     : mergeRsiPoints(state.five ?? [], rows, 5000);
   if (state.hourly?.length) {
-    state.hourly = gap > 16 * 86400000 || state.continuityVersion !== 2
+    state.hourly = gap > 16 * 86400000 || state.continuityVersion !== 3
       ? await hlCandles(asset, "1h", 1600)
       : mergeRsiPoints(
         state.hourly,
@@ -122,7 +123,7 @@ async function repairShort(asset, state, cold = false) {
   );
   state.fiveAt = rows.verifiedThrough;
   state.confirmedThrough = rows.verifiedThrough;
-  state.continuityVersion = 2;
+  state.continuityVersion = 3;
   state.recovering =
     Math.max(state.five.at(-1)?.end ?? 0, state.confirmedThrough) <
       Math.floor(Date.now() / 300000) * 300000;
@@ -227,27 +228,31 @@ async function persist(asset, includeState = false) {
       }).eq("asset", asset),
     );}
 }
-function acceptCandle(candle) {
-  const asset = candle?.s;
-  if (!cache.has(asset) || candle.i !== "5m") return;
-  const time = Number(candle.t), close = Number(candle.c);
-  if (!Number.isSafeInteger(time) || !(close > 0) || !Number.isFinite(close)) {
-    return;
+function acceptTrades(trades) {
+  if (!Array.isArray(trades)) throw Error("Invalid trade frame");
+  const updates = new Map();
+  for (const trade of trades) {
+    if (!cache.has(trade?.coin)) continue;
+    const update = acceptRsiTrade(tradeBook, trade);
+    if (update) updates.set(update.asset + ":" + update.point.time, update);
   }
-  const old = pending.get(asset);
-  if (old && time < old.time) {
-    commit(asset, { time, end: time + 300000, close });
-    return;
-  }
-  if (old && old.time < time) commit(asset, old);
-  if (!old || time >= old.time) {
-    pending.set(asset, { time, end: time + 300000, close });
+  for (const { asset, point } of updates.values()) {
+    if (point.end <= Date.now()) {
+      commit(asset, point);
+      continue;
+    }
+    const old = pending.get(asset);
+    if (old && old.time < point.time) commit(asset, old);
+    if (!old || point.time >= old.time) pending.set(asset, point);
   }
 }
 function commit(asset, point, restoring = false) {
   if (point.end > Date.now()) return;
   const state = cache.get(asset);
-  if (!state) return;
+  if (
+    !state ||
+    !restoring && point.end <= (state.confirmedThrough ?? state.fiveAt ?? 0)
+  ) return;
   state.five = mergeRsiPoints(state.five ?? [], [point], 5000);
   state.streamAt = restoring
     ? Math.max(state.streamAt ?? 0, point.end)
@@ -283,7 +288,7 @@ function connect() {
   socket = ws;
   lastFrame = Date.now();
   socketAt = Date.now();
-  lastCandleFrame = 0;
+  lastMarketFrame = 0;
   acknowledged.clear();
   wsError = null;
   ws.onopen = async () => {
@@ -300,7 +305,7 @@ function connect() {
       ws.send(
         JSON.stringify({
           method: "subscribe",
-          subscription: { type: "candle", coin: m.id, interval: "5m" },
+          subscription: { type: "trades", coin: m.id },
         }),
       );
       await wait(110);
@@ -311,9 +316,9 @@ function connect() {
     lastFrame = Date.now();
     try {
       const data = JSON.parse(event.data);
-      if (data.channel === "candle") {
-        acceptCandle(data.data);
-        lastCandleFrame = Date.now();
+      if (data.channel === "trades") {
+        acceptTrades(data.data);
+        lastMarketFrame = Date.now();
       } else if (data.channel === "subscriptionResponse") {
         const coin = data.data?.subscription?.coin;
         if (coin) {
@@ -334,6 +339,7 @@ function connect() {
     if (socket !== ws) return;
     socket = null;
     pending.clear();
+    tradeBook.clear();
     reconnectAt = Date.now() +
       Math.min(60000, 2000 * 2 ** Math.min(5, failures++));
   };
@@ -344,7 +350,7 @@ async function heartbeat(error = null) {
       id: true,
       heartbeat_at: new Date().toISOString(),
       connected: socket?.readyState === WebSocket.OPEN &&
-        Date.now() - lastCandleFrame < 65000 &&
+        Date.now() - lastMarketFrame < 65000 &&
         acknowledged.size >= assets.length && !wsError,
       assets: assets.length,
       seeded: [...cache.values()].filter((s) =>
@@ -480,7 +486,7 @@ async function refreshUniverse() {
       socket.send(
         JSON.stringify({
           method: "unsubscribe",
-          subscription: { type: "candle", coin: m.id, interval: "5m" },
+          subscription: { type: "trades", coin: m.id },
         }),
       );
     }
@@ -489,7 +495,7 @@ async function refreshUniverse() {
       socket.send(
         JSON.stringify({
           method: "subscribe",
-          subscription: { type: "candle", coin: m.id, interval: "5m" },
+          subscription: { type: "trades", coin: m.id },
         }),
       );
       await wait(110);
@@ -519,7 +525,7 @@ const timer = setInterval(async () => {
     if (
       socket &&
       (Date.now() - lastFrame > 65000 ||
-        Date.now() - (lastCandleFrame || socketAt) > 65000)
+        Date.now() - (lastMarketFrame || socketAt) > 65000)
     ) socket.close();
     for (const [asset, point] of pending) {
       if (

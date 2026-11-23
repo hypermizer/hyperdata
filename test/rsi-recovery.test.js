@@ -24,7 +24,7 @@ test("reconnect recovery requires proof through the last completed candle", () =
     rsiNeedsRecovery(
       {
         seeded: true,
-        continuityVersion: 2,
+        continuityVersion: 3,
         five: [{ end }],
         confirmedThrough: now - 1000,
       },
@@ -35,7 +35,7 @@ test("reconnect recovery requires proof through the last completed candle", () =
   assert.equal(
     rsiNeedsRecovery({
       seeded: true,
-      continuityVersion: 2,
+      continuityVersion: 3,
       five: [{ end: end - 300000 }],
     }, now),
     true,
@@ -43,7 +43,7 @@ test("reconnect recovery requires proof through the last completed candle", () =
   assert.equal(
     rsiNeedsRecovery({
       seeded: true,
-      continuityVersion: 2,
+      continuityVersion: 3,
       five: [{ end }],
       confirmedThrough: end - 300000,
     }, now),
@@ -52,7 +52,7 @@ test("reconnect recovery requires proof through the last completed candle", () =
   assert.equal(
     rsiNeedsRecovery({
       seeded: true,
-      continuityVersion: 2,
+      continuityVersion: 3,
       five: [],
       confirmedThrough: now - 1000,
     }, now),
@@ -65,7 +65,7 @@ test("persisted streaming closes prove continuity only when every elapsed bucket
     last = { time: end - 300000, end, close: 101 };
   const state = {
     seeded: true,
-    continuityVersion: 2,
+    continuityVersion: 3,
     confirmedThrough: end - 600000 + 1000,
   };
   assert.equal(rsiNeedsRecovery({ ...state, five: [first, last] }, now), false);
