@@ -20,6 +20,8 @@ After a restart or reconnect, one recent streamed close alone does not establish
 
 Journal restoration respects each asset's HTTP verification watermark. An old streamed close cannot overwrite a newer REST correction on restart; only closes completed after that asset's verified history are replayed.
 
+Daily history has an independent recovery flag. After a multi-day outage, a recent streamed daily close cannot disguise older missing days: a complete daily history request must succeed before daily or longer Hyperliquid RSI is released.
+
 References: [Hyperliquid candle snapshots](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint), [rate limits](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/rate-limits-and-user-limits), [Wilder RSI](https://ta-lib.github.io/ta-doc/indicator/RSI.htm), and [RSI's 15-observation lookback](https://ta-lib.github.io/ta-lib-python/func.html).
 
 Validation covers the standard Wilder example, zero/flat/one-sided prices, UTC aggregation, leap-month and Monday-week boundaries, annual history, exchange-local Yahoo dates, session completion, strict source separation, incomplete candles, identity rejection, late corrections and stable missing-value sorting. Disposable database and REST tests verify private snapshots, raw-state restrictions, durable reading updates, and the collector's lack of financial privileges.

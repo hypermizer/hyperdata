@@ -5,6 +5,33 @@ import {
   rsiShouldRestoreClose,
 } from "../runtime/rsi-recovery.js";
 import { computeRsiReadings } from "../public/lib/rsi.js";
+test("daily recovery cannot be hidden by a recent streamed close after a multi-day outage", () => {
+  const now = Date.UTC(2026, 10, 23, 17), day = 86400000;
+  const daily = Array.from(
+    { length: 20 },
+    (_, i) => ({
+      time: Math.floor(now / day) * day - (20 - i) * day,
+      end: Math.floor(now / day) * day - (19 - i) * day,
+      close: 100 + i,
+    }),
+  );
+  const state = {
+    asset: "BTC",
+    seeded: true,
+    recovering: false,
+    dailyRecovering: true,
+    dailyAt: now - 30 * day,
+    daily,
+  };
+  const blocked = computeRsiReadings(state, now).find((r) => r.frame === "1d");
+  assert.equal(blocked.value, null);
+  assert.equal(blocked.status, "warming");
+  assert.equal(
+    computeRsiReadings({ ...state, dailyRecovering: false, dailyAt: now }, now)
+      .find((r) => r.frame === "1d").value,
+    100,
+  );
+});
 test("restart journal replay cannot overwrite an HTTP-corrected close", () => {
   const end = Date.UTC(2026, 10, 23, 17),
     state = { confirmedThrough: end + 240000 };

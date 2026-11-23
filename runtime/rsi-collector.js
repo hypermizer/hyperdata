@@ -121,6 +121,12 @@ async function repairShort(asset, state, cold = false) {
     ),
     5000,
   );
+  if (state.dailyRecovering) {
+    const daily = await hlCandles(asset, "1d", 5000);
+    state.daily = daily;
+    state.dailyAt = daily.verifiedThrough;
+    state.dailyRecovering = false;
+  }
   state.fiveAt = rows.verifiedThrough;
   state.confirmedThrough = rows.verifiedThrough;
   state.continuityVersion = 4;
@@ -287,7 +293,11 @@ function connect() {
     failures = 0;
     for (const m of assets) {
       const s = cache.get(m.id);
-      if (rsiNeedsRecovery(s)) {
+      if (
+        s?.seeded &&
+        (s.dailyAt ?? 0) < Math.floor(Date.now() / 86400000) * 86400000
+      ) s.dailyRecovering = true;
+      if (rsiNeedsRecovery(s) || s?.dailyRecovering) {
         s.recovering = true;
         dirty.add(m.id);
       }
@@ -444,7 +454,12 @@ for (const m of assets) {
     yahoo: saved,
     yahooRefresh: true,
   });
-  if (rsiNeedsRecovery(cache.get(m.id))) cache.get(m.id).recovering = true;
+  const initialized = cache.get(m.id);
+  initialized.dailyRecovering = initialized.seeded &&
+    (initialized.dailyAt ?? 0) < Math.floor(Date.now() / 86400000) * 86400000;
+  if (rsiNeedsRecovery(initialized) || initialized.dailyRecovering) {
+    initialized.recovering = true;
+  }
   dirty.add(m.id);
 }
 connect();
@@ -599,10 +614,11 @@ try {
         if (shortDue) {
           await repairShort(m.id, state, cold);
         }
-        if (dailyDue) {
+        if (dailyDue && (cold || now - (state.dailyAt ?? 0) > 21600000)) {
           const rows = await hlCandles(m.id, "1d", 5000);
           state.daily = mergeRsiPoints(state.daily ?? [], rows, 5000);
           state.dailyAt = rows.verifiedThrough;
+          state.dailyRecovering = false;
         }
         // A full hourly warm-up is deferred until every asset has had its first pass.
         if (!cold && hourlyDue) {

@@ -257,10 +257,10 @@ export function computeRsiReadings(state, now = Date.now()) {
     // valid year-end close even when it listed partway through the year.
     const primary = rsiBars(base ?? [], frame.key, now);
     const recovering = Boolean(
-      state.recovering &&
-        (short ||
-          Math.max(state.dailyAt ?? 0, state.daily?.at(-1)?.end ?? 0) <
-            Math.floor(now / 86400000) * 86400000),
+      (!short && state.dailyRecovering) || state.recovering &&
+          (short ||
+            Math.max(state.dailyAt ?? 0, state.daily?.at(-1)?.end ?? 0) <
+              Math.floor(now / 86400000) * 86400000),
     );
     let bars = primary,
       value = recovering ? null : wilderRsi(primary.map((p) => p.close)),
