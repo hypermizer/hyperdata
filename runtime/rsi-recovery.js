@@ -1,6 +1,6 @@
 export function rsiNeedsRecovery(state, now = Date.now()) {
   if (!state?.seeded) return false;
-  if (state.recovering || state.continuityVersion !== 1) return true;
+  if (state.recovering || state.continuityVersion !== 2) return true;
   // A recent close alone does not prove continuity. Every elapsed bucket
   // since the last HTTP verification must have a genuine persisted close.
   // Sparse markets conservatively require another history request.

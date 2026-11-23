@@ -94,13 +94,13 @@ async function repairShort(asset, state, cold = false) {
   const rows = await hlCandles(
     asset,
     "5m",
-    cold ? 1800 : gap > 19 * 3600000 ? 5000 : 240,
+    cold ? 1800 : gap > 19 * 3600000 ? 5000 : 300,
   );
   state.five = gap > 16 * 86400000 && !cold
     ? rows
     : mergeRsiPoints(state.five ?? [], rows, 5000);
   if (state.hourly?.length) {
-    state.hourly = gap > 16 * 86400000
+    state.hourly = gap > 16 * 86400000 || state.continuityVersion !== 2
       ? await hlCandles(asset, "1h", 1600)
       : mergeRsiPoints(
         state.hourly,
@@ -109,6 +109,9 @@ async function repairShort(asset, state, cold = false) {
         ),
         2000,
       );
+    if (state.hourly.verifiedThrough) {
+      state.hourlyAt = state.hourly.verifiedThrough;
+    }
   }
   state.daily = mergeRsiPoints(
     state.daily ?? [],
@@ -119,7 +122,7 @@ async function repairShort(asset, state, cold = false) {
   );
   state.fiveAt = rows.verifiedThrough;
   state.confirmedThrough = rows.verifiedThrough;
-  state.continuityVersion = 1;
+  state.continuityVersion = 2;
   state.recovering =
     Math.max(state.five.at(-1)?.end ?? 0, state.confirmedThrough) <
       Math.floor(Date.now() / 300000) * 300000;
