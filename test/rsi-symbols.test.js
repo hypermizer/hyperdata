@@ -2,6 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { rsiProxySymbol } from "../runtime/rsi-symbols.js";
 const fallback = (id) => id.split(":").at(-1);
+test("crypto ticker collisions cannot borrow Metronome, Skycoin, PocMon or stablecoin history", () => {
+  assert.equal(rsiProxySymbol({ id: "MET" }, fallback), "MET38353-USD");
+  assert.equal(rsiProxySymbol({ id: "SKY" }, fallback), "SKY33038-USD");
+  assert.equal(rsiProxySymbol({ id: "MON" }, fallback), null);
+  assert.equal(rsiProxySymbol({ id: "FRAX" }, fallback), null);
+});
 test("Yahoo proxies preserve native crypto identity and known thousand-unit contracts", () => {
   assert.equal(rsiProxySymbol({ id: "BTC" }, fallback), "BTC-USD");
   assert.equal(rsiProxySymbol({ id: "kFLOKI" }, fallback), "FLOKI-USD");

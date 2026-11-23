@@ -2,6 +2,13 @@
 export function rsiProxySymbol(market, mapUnderlying) {
   const raw = market.id.split(":").at(-1), bare = raw.toUpperCase();
   if (!market.id.includes(":") || market.category === "crypto") {
+    const crypto = {
+      MET: "MET38353-USD",
+      SKY: "SKY33038-USD",
+      MON: null,
+      FRAX: null,
+    };
+    if (Object.hasOwn(crypto, bare)) return crypto[bare];
     return (/^k[A-Z0-9]+$/.test(raw) ? raw.slice(1) : bare) + "-USD";
   }
   if (["DRAM", "JIO", "SHEIN"].includes(bare)) return null;
