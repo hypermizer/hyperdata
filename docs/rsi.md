@@ -16,6 +16,8 @@ The collector restores seed history on restart and persists streamed closes incr
 
 Initial warm-up is deliberately rate limited and is reported as an initialized-asset count, with individual warming cells. The browser polls the private shared snapshot every 15 seconds while the view is open. The collector runs continuously while the view is closed. Data and history problems are shown in this view without generating runtime ntfy notifications.
 
+After a restart or reconnect, recent streamed closes alone do not establish continuity. The collector prioritizes history requests to repair missed candles and withholds affected Hyperliquid readings until their history is verified. An independent Yahoo series can still supply a labeled fallback during recovery. Stream health requires subscription acknowledgements and actual market-data frames, rather than heartbeat responses alone.
+
 References: [Hyperliquid candle snapshots](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint), [rate limits](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/rate-limits-and-user-limits), [Wilder RSI](https://ta-lib.github.io/ta-doc/indicator/RSI.htm), and [RSI's 15-observation lookback](https://ta-lib.github.io/ta-lib-python/func.html).
 
 Validation covers the standard Wilder example, zero/flat/one-sided prices, UTC aggregation, leap-month and Monday-week boundaries, annual history, exchange-local Yahoo dates, session completion, strict source separation, incomplete candles, identity rejection, late corrections and stable missing-value sorting. Disposable database and REST tests verify private snapshots, raw-state restrictions, durable reading updates, and the collector's lack of financial privileges.

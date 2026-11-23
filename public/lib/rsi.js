@@ -256,8 +256,14 @@ export function computeRsiReadings(state, now = Date.now()) {
     // candle. In particular, a listing's first completed year still has a
     // valid year-end close even when it listed partway through the year.
     const primary = rsiBars(base ?? [], frame.key, now);
+    const recovering = Boolean(
+      state.recovering &&
+        (short ||
+          Math.max(state.dailyAt ?? 0, state.daily?.at(-1)?.end ?? 0) <
+            Math.floor(now / 86400000) * 86400000),
+    );
     let bars = primary,
-      value = wilderRsi(primary.map((p) => p.close)),
+      value = recovering ? null : wilderRsi(primary.map((p) => p.close)),
       source = "hyperliquid",
       symbol = state.asset,
       priceBasis = "Hyperliquid trade closes",
@@ -300,13 +306,15 @@ export function computeRsiReadings(state, now = Date.now()) {
       checkedAt: now,
       fetchedAt,
       status: value === null
-        ? (state.seeded ? "unavailable" : "warming")
+        ? (recovering ? "warming" : state.seeded ? "unavailable" : "warming")
         : "ready",
       reason: value === null
-        ? (state.errors?.[frame.key] ?? state.yahooError ??
-          (state.yahooSymbol
-            ? `Only ${bars.length} completed candles; RSI(14) needs 15.`
-            : "No verified Yahoo counterpart; Hyperliquid history has fewer than 15 completed candles."))
+        ? (recovering
+          ? "Recovering a candle gap after reconnect; values are withheld until missing candles are verified."
+          : state.errors?.[frame.key] ?? state.yahooError ??
+            (state.yahooSymbol
+              ? `Only ${bars.length} completed candles; RSI(14) needs 15.`
+              : "No verified Yahoo counterpart; Hyperliquid history has fewer than 15 completed candles."))
         : null,
     };
   });

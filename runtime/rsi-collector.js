@@ -2,6 +2,7 @@ import { createServiceClient } from "../supabase/functions/_shared/database.ts";
 import { fetchAllMarkets } from "../public/lib/hyperliquid.js";
 import { yahooSymbolForAsset } from "../supabase/functions/_shared/asset-identity.ts";
 import { rsiProxySymbol } from "./rsi-symbols.js";
+import { rsiNeedsRecovery } from "./rsi-recovery.js";
 import {
   computeRsiReadings,
   mergeRsiPoints,
@@ -19,6 +20,7 @@ const cache = new Map(),
   pending = new Map(),
   dirty = new Set();
 const closeWrites = new Map();
+const acknowledged = new Set();
 let assets = [],
   stopping = false,
   socket = null,
@@ -29,6 +31,7 @@ let assets = [],
   yahooPause = 0,
   reconnectAt = 0,
   failures = 0;
+let lastCandleFrame = 0, wsError = null, lastWsWarning = 0, socketAt = 0;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const check = (result) => {
   if (result.error) throw Error(result.error.message);
@@ -80,7 +83,42 @@ async function hlCandles(asset, interval, count) {
     }),
   });
   if (!response.ok) throw Error("Hyperliquid history HTTP " + response.status);
-  return parseHyperliquidRsi(await response.json(), asset, interval, now);
+  return Object.assign(
+    parseHyperliquidRsi(await response.json(), asset, interval, now),
+    { verifiedThrough: now },
+  );
+}
+async function repairShort(asset, state, cold = false) {
+  const gap = Date.now() -
+    (state.confirmedThrough ?? state.fiveAt ?? Date.now());
+  const rows = await hlCandles(
+    asset,
+    "5m",
+    cold ? 1800 : gap > 19 * 3600000 ? 5000 : 240,
+  );
+  state.five = gap > 16 * 86400000 && !cold
+    ? rows
+    : mergeRsiPoints(state.five ?? [], rows, 5000);
+  if (state.hourly?.length) {
+    state.hourly = gap > 16 * 86400000
+      ? await hlCandles(asset, "1h", 1600)
+      : mergeRsiPoints(
+        state.hourly,
+        rsiBars(state.five, "1h", Date.now(), state.five[0]?.time),
+        2000,
+      );
+  }
+  state.daily = mergeRsiPoints(
+    state.daily ?? [],
+    rsiBars(state.five, "1d", Date.now(), state.five[0]?.time),
+    5000,
+  );
+  state.fiveAt = rows.verifiedThrough;
+  state.confirmedThrough = rows.verifiedThrough;
+  state.continuityVersion = 1;
+  state.recovering =
+    Math.max(state.five.at(-1)?.end ?? 0, state.confirmedThrough) <
+      Math.floor(Date.now() / 300000) * 300000;
 }
 function proxySymbol(market) {
   return rsiProxySymbol(market, yahooSymbolForAsset);
@@ -233,8 +271,19 @@ function connect() {
   const ws = new WebSocket("wss://api.hyperliquid.xyz/ws");
   socket = ws;
   lastFrame = Date.now();
+  socketAt = Date.now();
+  lastCandleFrame = 0;
+  acknowledged.clear();
+  wsError = null;
   ws.onopen = async () => {
     failures = 0;
+    for (const m of assets) {
+      const s = cache.get(m.id);
+      if (rsiNeedsRecovery(s)) {
+        s.recovering = true;
+        dirty.add(m.id);
+      }
+    }
     for (const m of assets) {
       if (socket !== ws || stopping) return;
       ws.send(
@@ -251,8 +300,23 @@ function connect() {
     lastFrame = Date.now();
     try {
       const data = JSON.parse(event.data);
-      if (data.channel === "candle") acceptCandle(data.data);
-    } catch {}
+      if (data.channel === "candle") {
+        acceptCandle(data.data);
+        lastCandleFrame = Date.now();
+      } else if (data.channel === "subscriptionResponse") {
+        const coin = data.data?.subscription?.coin;
+        if (coin) {
+          if (data.data.method === "unsubscribe") acknowledged.delete(coin);
+          else acknowledged.add(coin);
+        }
+      } else if (data.channel === "error") throw Error(String(data.data));
+    } catch (e) {
+      wsError = e.message;
+      if (Date.now() - lastWsWarning > 30000) {
+        console.error("RSI stream:", wsError);
+        lastWsWarning = Date.now();
+      }
+    }
   };
   ws.onerror = () => ws.close();
   ws.onclose = () => {
@@ -269,14 +333,15 @@ async function heartbeat(error = null) {
       id: true,
       heartbeat_at: new Date().toISOString(),
       connected: socket?.readyState === WebSocket.OPEN &&
-        Date.now() - lastFrame < 65000,
+        Date.now() - lastCandleFrame < 65000 &&
+        acknowledged.size >= assets.length && !wsError,
       assets: assets.length,
       seeded: [...cache.values()].filter((s) =>
         s.seeded && assets.some((m) =>
           m.id === s.asset
         )
       ).length,
-      last_error: error,
+      last_error: error ?? wsError,
     }),
   );
 }
@@ -367,6 +432,7 @@ for (const m of assets) {
     yahoo: saved,
     yahooRefresh: true,
   });
+  if (rsiNeedsRecovery(cache.get(m.id))) cache.get(m.id).recovering = true;
   dirty.add(m.id);
 }
 connect();
@@ -436,7 +502,11 @@ const timer = setInterval(async () => {
       socket.send(JSON.stringify({ method: "ping" }));
       lastPing = Date.now();
     }
-    if (socket && Date.now() - lastFrame > 65000) socket.close();
+    if (
+      socket &&
+      (Date.now() - lastFrame > 65000 ||
+        Date.now() - (lastCandleFrame || socketAt) > 65000)
+    ) socket.close();
     for (const [asset, point] of pending) {
       if (
         point.end < Date.now() - 10000 && socket?.readyState === WebSocket.OPEN
@@ -480,10 +550,27 @@ try {
     let didWork = false;
     for (const m of assets) {
       if (stopping) break;
+      const urgent = assets.find((m) =>
+        cache.get(m.id)?.recovering &&
+        (cache.get(m.id).retryAt ?? 0) <= Date.now()
+      );
+      if (urgent && urgent.id !== m.id) {
+        const recovery = cache.get(urgent.id);
+        didWork = true;
+        try {
+          await repairShort(urgent.id, recovery);
+          recovery.retryAt = 0;
+          await persist(urgent.id, true);
+        } catch (e) {
+          recovery.retryAt = Date.now() + 60000;
+          console.error("RSI gap recovery:", urgent.id, e.message);
+        }
+      }
       const state = cache.get(m.id), now = Date.now();
       if (state.retryAt > now) continue;
       const cold = !state.seeded,
-        shortDue = cold || now - (state.fiveAt ?? 0) > 2700000,
+        shortDue = cold || state.recovering ||
+          now - (state.fiveAt ?? 0) > 2700000,
         dailyDue = cold || now - (state.dailyAt ?? 0) > 21600000;
       const yahooDue = state.yahooRefresh ||
         Object.entries(state.yahoo ?? {}).some(([kind]) =>
@@ -491,24 +578,24 @@ try {
             { five: 900000, daily: 21600000, monthly: 86400000 }[kind]
         );
       const hourlyDue = !state.hourlyAt &&
-        assets.every((m) => cache.get(m.id)?.seeded);
+        assets.every((m) =>
+          cache.get(m.id)?.seeded && !cache.get(m.id)?.recovering
+        );
       if (!shortDue && !dailyDue && !yahooDue && !hourlyDue) continue;
       didWork = true;
       try {
         if (shortDue) {
-          const rows = await hlCandles(m.id, "5m", cold ? 1800 : 240);
-          state.five = mergeRsiPoints(state.five ?? [], rows, 5000);
-          state.fiveAt = Date.now();
+          await repairShort(m.id, state, cold);
         }
         if (dailyDue) {
           const rows = await hlCandles(m.id, "1d", 5000);
           state.daily = mergeRsiPoints(state.daily ?? [], rows, 5000);
-          state.dailyAt = Date.now();
+          state.dailyAt = rows.verifiedThrough;
         }
         // A full hourly warm-up is deferred until every asset has had its first pass.
         if (!cold && hourlyDue) {
           state.hourly = await hlCandles(m.id, "1h", 1600);
-          state.hourlyAt = Date.now();
+          state.hourlyAt = state.hourly.verifiedThrough;
         }
         state.seeded = true;
         state.retryAt = 0;
