@@ -209,12 +209,10 @@ export function computeRsiReadings(state, now = Date.now()) {
           ? state.hourly
           : state.five)
         : state.daily;
-    const primary = rsiBars(
-      base ?? [],
-      frame.key,
-      now,
-      base?.[0]?.time ?? null,
-    );
+    // RSI needs a verified closing price, not the opening history of that
+    // candle. In particular, a listing's first completed year still has a
+    // valid year-end close even when it listed partway through the year.
+    const primary = rsiBars(base ?? [], frame.key, now);
     let bars = primary,
       value = wilderRsi(primary.map((p) => p.close)),
       source = "hyperliquid",
@@ -234,7 +232,6 @@ export function computeRsiReadings(state, now = Date.now()) {
           fallback.points,
           frame.key,
           now,
-          fallback.points[0]?.time ?? null,
         );
         value = wilderRsi(bars.map((p) => p.close));
         source = "yahoo";

@@ -205,6 +205,27 @@ test("a Yahoo fallback replaces the entire series and never patches a Hyperliqui
   assert.equal(absent.value, null);
   assert.equal(absent.status, "unavailable");
 });
+
+test("a first listing year contributes its genuine completed year-end close", () => {
+  const points = [];
+  for (let y = 2011; y <= 2025; y++) {
+    for (let month = y === 2011 ? 6 : 0; month < 12; month++) {
+      points.push({
+        time: Date.UTC(y, month, 1),
+        end: Date.UTC(y, month + 1, 1),
+        close: 100 + (y - 2011) * 12 + month,
+      });
+    }
+  }
+  const reading = computeRsiReadings({
+    asset: "TEST",
+    seeded: true,
+    yahoo: { monthly: { points, symbol: "TEST", priceBasis: "adjusted" } },
+  }, Date.UTC(2026, 10, 23)).find((r) => r.frame === "1y");
+  assert.equal(reading.samples, 15);
+  assert.equal(reading.value, 100);
+  assert.equal(reading.source, "yahoo");
+});
 test("late close corrections replace the old point and stable sorting keeps missing readings last", () => {
   assert.deepEqual(
     mergeRsiPoints([{ time: 1, close: 1 }], [{ time: 1, close: 2 }, {
