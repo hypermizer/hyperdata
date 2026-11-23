@@ -606,7 +606,8 @@ try {
         );
       const hourlyDue = !state.hourlyAt &&
         assets.every((m) =>
-          cache.get(m.id)?.seeded && !cache.get(m.id)?.recovering
+          cache.get(m.id)?.seeded && !cache.get(m.id)?.recovering &&
+          !cache.get(m.id)?.yahooRefresh
         );
       if (!shortDue && !dailyDue && !yahooDue && !hourlyDue) continue;
       didWork = true;
