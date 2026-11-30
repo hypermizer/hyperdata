@@ -105,3 +105,28 @@ Deno.test("TradFi filtering preserves original context indices and full universe
   }]);
   assertEquals(historyFrameExtendsCatalog(frame, full), false);
 });
+Deno.test("delisted-only venues remain represented in the feed shape without reactivating their markets", async () => {
+  const { historyFrameExtendsCatalog } = await import(
+    "../market-history-data.ts"
+  );
+  const dexes = [{ name: "retired" }, { name: "xyz" }],
+    metas = [{ universe: [{ name: "retired:OLD", isDelisted: true }] }, {
+      universe: [{ name: "xyz:NVDA" }],
+    }];
+  assertEquals(historyCatalog(dexes, metas).map((a) => a.asset), ["xyz:NVDA"]);
+  const shape = historyCatalog(dexes, metas, true);
+  assertEquals(
+    historyFrameExtendsCatalog(
+      { ctxs: [["retired", [{}]], ["xyz", [{}]]] },
+      shape,
+    ),
+    false,
+  );
+  assertEquals(
+    historyFrameExtendsCatalog(
+      { ctxs: [["retired", [{}, {}]], ["xyz", [{}]]] },
+      shape,
+    ),
+    true,
+  );
+});

@@ -1,4 +1,5 @@
 import { isTradFiMarket } from "../public/lib/asset-universe.js";
+import { historyDatabaseOperation } from "./history-database.ts";
 import { createServiceClient } from "../supabase/functions/_shared/database.ts";
 import { infoRequest } from "../supabase/functions/_shared/hyperliquid.ts";
 import {
@@ -27,6 +28,7 @@ let catalog: ReturnType<typeof historyCatalog> = [],
   repairBusy = false;
 let lastError: string | null = null;
 let catalogRetryAt = 0;
+let catalogRevision = 0, persistedCatalogRevision = -1;
 let lastCoverageScan = 0, coverageBusy = false;
 let healthBusy = false,
   lastHealthAttempt = 0,
@@ -38,9 +40,7 @@ let repairCounts = { total: 0, watched: 0 };
 const contexts = new Map<string, { price: string; at: number }>();
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function rpc(name: string, args: Record<string, unknown> = {}) {
-  const { data, error } = await client.rpc(name, args);
-  if (error) throw Error(name + ": " + error.message);
-  return data;
+  return await historyDatabaseOperation(name, () => client.rpc(name, args));
 }
 async function limitedInfo(body: Record<string, unknown>) {
   const now = Date.now(), start = Math.max(now, nextRequestAt);
@@ -58,18 +58,24 @@ async function loadCatalog() {
   const byAsset = new Map<string, Record<string, unknown>>(
     annotations as [string, Record<string, unknown>][],
   );
-  catalogShape = historyCatalog(dexes, metas);
-  catalog = catalogShape.filter((a) =>
+  catalogShape = historyCatalog(dexes, metas, true);
+  const next = historyCatalog(dexes, metas).filter((a) =>
     isTradFiMarket({
       id: a.asset,
       dexId: a.dex,
       category: byAsset.get(a.asset)?.category,
     })
   );
+  if (JSON.stringify(next) !== JSON.stringify(catalog)) catalogRevision++;
+  catalog = next;
   if (!catalog.length) throw Error("TradFi catalog unavailable");
   await rpc("sync_mark_history_assets", {
     p_assets: catalog.map((a) => ({ asset: a.asset, dex: a.dex })),
   });
+  const supported = new Set(catalog.map((a) => a.asset));
+  for (const asset of contexts.keys()) {
+    if (!supported.has(asset)) contexts.delete(asset);
+  }
   catalogAt = Date.now();
   catalogRetryAt = Date.now() + 30000;
   console.log(
@@ -132,13 +138,17 @@ async function persist() {
   if (persistBusy) return;
   persistBusy = true;
   try {
+    const revision = catalogRevision,
+      supported = new Set(catalog.map((a) => a.asset));
     // Queue any downtime gap before appending a fresh sample, which would otherwise
     // hide the gap when the repair worker looks at the newest persisted timestamp.
     await rpc("queue_asset_history_repairs", {
       p_assets: catalog.map((a) => a.asset),
     });
     const now = Date.now();
-    const samples = [...contexts].filter(([, v]) => now - v.at < 15_000).map((
+    const samples = [...contexts].filter(([asset, v]) =>
+      supported.has(asset) && now - v.at < 15_000
+    ).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map((
       [asset, v],
     ) => ({ asset, price: v.price }));
     if (samples.length) {
@@ -152,6 +162,8 @@ async function persist() {
       });
       lastPersisted = new Date(now).toISOString();
       lastSampleCount = samples.length;
+      persistedCatalogRevision = revision;
+      lastError = null;
     }
     const { data: pending, error: pendingError } = await client.from(
       "market_history_repair_queue",
@@ -295,7 +307,10 @@ while (!stopped) {
     activeSocket.send(JSON.stringify({ method: "ping" }));
     lastPingAt = Date.now();
   }
-  if (!lastPersisted || Date.now() - Date.parse(lastPersisted) >= 60000) {
+  if (
+    catalogRevision !== persistedCatalogRevision || !lastPersisted ||
+    Date.now() - Date.parse(lastPersisted) >= 60000
+  ) {
     void persist();
   }
   if (Date.now() - lastHealthAttempt >= 5000) void publishHealth();

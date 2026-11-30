@@ -227,3 +227,19 @@ Deno.test('PAIR view selection, viewport and controls persist privately across r
  const stranger=await signLocalToken(secret,{role:'authenticated',sub:'00000000-0000-0000-0000-000000000778',email:'stranger@example.com'});r=await call('pair_view_preferences',stranger);assertEquals(await r.json(),[]);r=await call('pair_view_preferences',stranger,'POST',{user_id:owner,settings});assertEquals(r.status,403);await r.body?.cancel();
  r=await call('pair_view_preferences?user_id=eq.'+owner,token,'PATCH',{settings:{...settings,sampling:60}});assertEquals(r.status,200);assertEquals((await r.json())[0].settings.sampling,60);
 });
+
+Deno.test("live history and metadata writes use consistent row ordering under contention",async()=>{
+ const assets=["CONCURRENT:A","CONCURRENT:B"];
+ let r=await call("asset_analytics_cache",service,"POST",assets.map(asset=>({asset})));
+ assertEquals(r.status,201);await r.body?.cancel();
+ for(let round=0;round<3;round++){
+  const responses=await Promise.all([
+   call("rpc/record_asset_price_samples",service,"POST",{p_bucket:new Date().toISOString(),p_samples:[...assets].reverse().map(asset=>({asset,price:"100"}))}),
+   f("http://local-data/rest/v1/asset_analytics_cache?on_conflict=asset",{method:"POST",headers:{authorization:"Bearer "+service,"content-type":"application/json",prefer:"resolution=merge-duplicates,return=representation"},body:JSON.stringify(assets.map(asset=>({asset,average_daily_volume:123})))})
+  ]);
+  for(const response of responses){const body=await response.text();assertEquals(response.status,200,body);}
+ }
+ r=await call("asset_analytics_cache?asset=in.(CONCURRENT:A,CONCURRENT:B)",service);
+ const rows=await r.json();assertEquals(rows.length,2);
+ for(const row of rows){assertEquals(row.average_daily_volume,123);assertEquals(row.price_history.at(-1).price,100);}
+});

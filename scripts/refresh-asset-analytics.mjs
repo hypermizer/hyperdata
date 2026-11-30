@@ -51,7 +51,7 @@ const rows = (await mapLimit(shardAssets, 3, async (asset) => {
 })).filter(Boolean);
 
 if (rows.length) {
-  const metadata=rows.map(({price_history,history_updated_at,...row})=>row);
+  const metadata=rows.map(({price_history,history_updated_at,...row})=>row).sort((a,b)=>a.asset<b.asset?-1:a.asset>b.asset?1:0);
   const upsertResponse = await fetchWithRetry(`${restUrl}?on_conflict=asset`, {
     method: "POST",
     headers: { ...restHeaders, prefer: "resolution=merge-duplicates,return=minimal" },

@@ -4,7 +4,11 @@ export interface HistoryAsset {
   index: number;
   universeSize?: number;
 }
-export function historyCatalog(dexes: unknown, metas: unknown): HistoryAsset[] {
+export function historyCatalog(
+  dexes: unknown,
+  metas: unknown,
+  includeDelisted = false,
+): HistoryAsset[] {
   if (
     !Array.isArray(dexes) || !Array.isArray(metas) ||
     dexes.length !== metas.length
@@ -15,7 +19,7 @@ export function historyCatalog(dexes: unknown, metas: unknown): HistoryAsset[] {
     const dex = dexes[i]?.name ?? "";
     meta.universe.forEach(
       (asset: { name?: string; isDelisted?: boolean }, index: number) => {
-        if (asset.name && !asset.isDelisted) {
+        if (asset.name && (includeDelisted || !asset.isDelisted)) {
           rows.push({
             asset: asset.name,
             dex,

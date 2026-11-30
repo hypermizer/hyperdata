@@ -6,7 +6,7 @@ const client = createServiceClient(
 );
 const key = Deno.env.get("OXARCHIVE_API_KEY");
 if (!key) throw Error("Archive key unavailable");
-let stopping = false, nextRequest = 0;
+let stopping = false, nextRequest = 0, budgetRetryAt = 0;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   Deno.addSignalListener(signal, () => {
@@ -21,6 +21,10 @@ async function rpc(name: string, args: Record<string, unknown> = {}) {
 async function worker() {
   while (!stopping) {
     try {
+      if (Date.now() < budgetRetryAt) {
+        await wait(Math.min(1000, budgetRetryAt - Date.now()));
+        continue;
+      }
       const job = await rpc("claim_mark_archive_job");
       if (!job) {
         await wait(1000);
@@ -35,7 +39,13 @@ async function worker() {
         retry = 0,
         credits: number | null = null;
       try {
-        if (!await rpc("reserve_mark_archive_request")) {
+        if (
+          !await rpc("reserve_mark_archive_gap_request", {
+            p_asset: job.asset,
+            p_band: job.band,
+          })
+        ) {
+          budgetRetryAt = Date.now() + 60000;
           retry = 3600;
           throw Error("Archive request budget/reserve reached");
         }
@@ -70,7 +80,6 @@ async function worker() {
         );
         points = parsed.points;
         cursor = parsed.cursor;
-        if (!points.length && cursor === null) retry = 3600;
       } catch (e) {
         error = e instanceof Error
           ? e.message

@@ -39,6 +39,11 @@ if command -v postgrest >/dev/null 2>&1; then
  export TEST_CORE_SECRET=local-test-secret-with-at-least-thirty-two-characters
  export TEST_CORE_SOCKET="$core_test_dir/rest.sock"
  psql -X -vON_ERROR_STOP=1 >>"$core_test_dir/setup.log" <<'SQL'
+-- Fixture-only delay makes opposite lock ordering fail deterministically.
+create function test_cache_contention() returns trigger language plpgsql as $$begin
+ if new.asset in ('CONCURRENT:A','CONCURRENT:B') then perform pg_sleep(0.05);end if;
+ return new;end$$;
+create trigger test_cache_contention before update on asset_analytics_cache for each row execute function test_cache_contention();
 select configure_paper_mutation_access(true);
 insert into auth.users(id,email) values('00000000-0000-0000-0000-000000000777','jasonblick@zohomail.com');
 SQL

@@ -1,0 +1,26 @@
+begin;
+select no_plan();
+select sync_mark_history_assets('[{"asset":"RECOVERY_MISSING","dex":"io"},{"asset":"RECOVERY_READY","dex":"io"}]');
+select merge_mark_observations('RECOVERY_READY',(select jsonb_agg(jsonb_build_object('time',extract(epoch from now()-make_interval(mins=>h)-interval '15 seconds')*1000,'price','100'))from unnest(array[5,10,30,60,360,1440,10080])h),'hyperliquid_mark');
+select refresh_mark_reference_coverage();
+delete from mark_archive_usage;
+-- A separate day isolates the monthly reserve from its independent daily cap.
+insert into mark_archive_usage(day,requests,credits_remaining)values(case when current_date>date_trunc('month',current_date)::date then date_trunc('month',current_date)::date else current_date+1 end,90000,100000);
+select is(reserve_mark_archive_request(),false,'background prefetch retains its monthly cap');
+select is(reserve_mark_archive_gap_request('RECOVERY_READY',10080),false,'extra reserve cannot fund proactive prefetch');
+select is(reserve_mark_archive_gap_request('RECOVERY_MISSING',10080),true,'a current missing reference can use the bounded existing-credit reserve');
+select is((select sum(requests)::bigint from mark_archive_usage),90001::bigint,'critical repair reserves exactly one request');
+update mark_archive_usage set requests=1000 where day=current_date;
+select is(reserve_mark_archive_gap_request('RECOVERY_MISSING',10080),false,'emergency reserve cannot exceed 1000 extra requests');
+update mark_archive_usage set requests=0,credits_remaining=4999 where day=current_date;
+select is(reserve_mark_archive_gap_request('RECOVERY_MISSING',10080),false,'critical repairs preserve the provider credit floor');
+update mark_archive_usage set requests=15000,credits_remaining=100000 where day=current_date;
+select is(reserve_mark_archive_gap_request('RECOVERY_MISSING',10080),false,'critical repairs preserve the daily request cap');
+select ok(not has_function_privilege('authenticated','reserve_mark_archive_gap_request(text,integer)','execute'),'browser cannot spend archive requests');
+select ok(has_function_privilege('history_archive','reserve_mark_archive_gap_request(text,integer)','execute'),'isolated archive worker can reserve a repair');
+update mark_archive_jobs set state='running',points_received=10,first_point_ms=null,lease_token='00000000-0000-0000-0000-000000000029' where asset='RECOVERY_MISSING' and band=10080;
+select ok(finish_mark_archive_page('RECOVERY_MISSING',10080,'00000000-0000-0000-0000-000000000029','[]',null,null,0,null),'legacy pagination can complete');
+select is((select empty_checked_at is null from mark_archive_jobs where asset='RECOVERY_MISSING' and band=10080),true,'unknown legacy page history cannot prove an empty prefix');
+select ok((select end_ms-start_ms=17*60000 from mark_archive_jobs where asset='RECOVERY_MISSING' and band=1440),'long-horizon repair requests only the necessary bounded window');
+select * from finish();
+rollback;

@@ -11,9 +11,11 @@ update mark_archive_jobs set state='running',lease_token='00000000-0000-0000-000
 select ok(finish_mark_archive_page('AVAIL_GAP',10080,'00000000-0000-0000-0000-000000000021',jsonb_build_array(jsonb_build_object('time',extract(epoch from now()-interval '7 days'+interval '5 minutes')*1000,'price','52')),'next',null,0,null),'first archive page is accepted');
 update mark_archive_jobs set state='running',lease_token='00000000-0000-0000-0000-000000000021' where asset='AVAIL_GAP' and band=10080;
 select ok(finish_mark_archive_page('AVAIL_GAP',10080,'00000000-0000-0000-0000-000000000021','[]',null,null,3600,null),'empty final page is accepted');
-select is((mark_reference_health()->>'unavailable')::integer,0,'a nonempty paginated range is never classified as absent history');
+select is((mark_reference_health()->>'unavailable')::integer,1,'completed pagination proves the empty prefix before a new market begins');
+select is((select empty_end_ms=first_point_ms-1 from mark_archive_jobs where asset='AVAIL_GAP' and band=10080),true,'empty-prefix proof stops strictly before the first real observation');
+select is((select points_received::integer from mark_archive_jobs where asset='AVAIL_GAP' and band=10080),1,'real observations remain counted across pagination');
 
-update mark_archive_jobs set state='running',points_received=0,lease_token='00000000-0000-0000-0000-000000000021' where asset='AVAIL_GAP' and band=10080;
+update mark_archive_jobs set state='running',points_received=0,first_point_ms=null,lease_token='00000000-0000-0000-0000-000000000021' where asset='AVAIL_GAP' and band=10080;
 select ok(finish_mark_archive_page('AVAIL_GAP',10080,'00000000-0000-0000-0000-000000000021','[]',null,'Archive price request 503',60,null),'provider failure is recorded');
 select is((mark_reference_health()->>'unavailable')::integer,0,'a provider error cannot excuse a missing reference');
 
@@ -22,7 +24,7 @@ select ok(finish_mark_archive_page('AVAIL_GAP',10080,'00000000-0000-0000-0000-00
 select is((mark_reference_health()->>'unavailable')::integer,1,'recent verified absent history is distinguished from recovery failures');
 select is((mark_reference_health()->>'missing')::integer,1,'unavailable history remains missing in coverage totals');
 select is((mark_reference_health()->>'ready')::integer,13,'no reference or return was synthesized');
-select ok((select retry_at>=now()+interval '1 hour' from mark_archive_jobs where asset='AVAIL_GAP' and band=10080),'empty archive ranges keep a bounded retry cooldown');
+select ok((select retry_at>=now()+interval '1 minute' and retry_at<now()+interval '15 minutes' from mark_archive_jobs where asset='AVAIL_GAP' and band=10080),'empty archive ranges retry before their verified window expires');
 select is((select r->'missing_references'->0->>'status' from jsonb_array_elements(asset_mark_reference_snapshot()->'rows')r where r->>'asset'='AVAIL_GAP'),'unavailable','browser snapshot explains the affected horizon');
 select ok(not has_column_privilege('authenticated','mark_archive_jobs','lease_token','SELECT'),'browser has no access to recovery lease tokens');
 
