@@ -125,3 +125,12 @@ test("verified missing history stays explicit without inventing a reference or a
   assert.equal(ready.missingReferences.get("io:INTC").size,0);
   assert.deepEqual(markReferenceNotice(ready,now),{detail:"",warning:false});
 });
+
+test("archive plan limits explain missing dots while preserving genuine marks",()=>{
+ const now=Date.now(),horizons=[5,10,30,60,360,1440],histories=new Map();
+ const applied=applyMarkReferenceSnapshot({asOf:new Date(now).toISOString(),rows:[{asset:"io:NVDL",mark_history:horizons.map(horizon=>({horizon,time:now-horizon*60000,price:"100",source:"hyperliquid_mark"})),missing_references:[{horizon:10080,status:"recovering",reason:"provider_plan",checkedAt:null,retryAt:new Date(now+3600000).toISOString()}]}]},histories);
+ assert.equal(applied.blocked,1);assert.equal(applied.recovering,0);assert.equal(applied.unavailable,0);
+ assert.equal(histories.get("io:NVDL").length,6);
+ assert.deepEqual(markReferenceNotice(applied,now),{detail:" · 1 DOT: ARCHIVE PLAN LIMIT",warning:true});
+ assert.match(missingMarkReferenceDetail("1w",applied.missingReferences.get("io:NVDL").get(10080)),/Free plan excludes today's historical marks/);
+});

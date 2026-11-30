@@ -1,12 +1,19 @@
 import { createServiceClient } from "../supabase/functions/_shared/database.ts";
-import { archiveMarkUrl, parseArchiveMarks } from "./archive-mark-data.ts";
+import {
+  archiveMarkFailure,
+  archiveMarkUrl,
+  parseArchiveMarks,
+} from "./archive-mark-data.ts";
 const client = createServiceClient(
   Deno.env.get("LOCAL_DATA_URL")!,
   Deno.env.get("LOCAL_SERVICE_TOKEN")!,
 );
 const key = Deno.env.get("OXARCHIVE_API_KEY");
 if (!key) throw Error("Archive key unavailable");
-let stopping = false, nextRequest = 0, budgetRetryAt = 0;
+let stopping = false,
+  nextRequest = 0,
+  budgetRetryAt = 0,
+  todayUnavailableUntil = 0;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   Deno.addSignalListener(signal, () => {
@@ -40,6 +47,13 @@ async function worker() {
         credits: number | null = null;
       try {
         if (
+          Date.now() < todayUnavailableUntil &&
+          Number(job.end_ms) >= new Date().setUTCHours(0, 0, 0, 0)
+        ) {
+          retry = Math.ceil((todayUnavailableUntil - Date.now()) / 1000) + 60;
+          throw Error("Archive plan excludes current-day history");
+        }
+        if (
           !await rpc("reserve_mark_archive_gap_request", {
             p_asset: job.asset,
             p_band: job.band,
@@ -65,12 +79,17 @@ async function worker() {
         const balance = response.headers.get("x-credits-remaining");
         credits = balance === null ? null : Number(balance);
         if (!response.ok) {
+          const failure = archiveMarkFailure(
+            response.status,
+            await response.json().catch(() => null),
+          );
           retry = response.status === 429
             ? Math.max(10, Number(response.headers.get("retry-after")) || 30)
-            : response.status === 403
-            ? 3600
-            : 60;
-          throw Error("Archive price request " + response.status);
+            : failure.retry;
+          if (failure.error === "Archive plan excludes current-day history") {
+            todayUnavailableUntil = new Date().setUTCHours(24, 0, 0, 0);
+          }
+          throw Error(failure.error);
         }
         const parsed = parseArchiveMarks(
           await response.json(),

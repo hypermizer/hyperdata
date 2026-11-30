@@ -1,0 +1,18 @@
+begin;
+select no_plan();
+select sync_mark_history_assets('[{"asset":"PLAN_LIMIT","dex":"io"}]');
+select refresh_mark_reference_coverage();
+update mark_archive_jobs set last_error='Archive plan excludes current-day history' where asset='PLAN_LIMIT' and band=60;
+select is((mark_reference_health()->>'blocked')::integer,4,'one short-window plan denial explains four missing horizons');
+select is((mark_reference_health()->>'unavailable')::integer,0,'a plan denial never proves absent history');
+select is((mark_reference_health()->>'ready')::integer,0,'a plan denial never invents a mark');
+set local role authenticated;
+select set_config('request.jwt.claims','{"email":"jasonblick@zohomail.com"}',true);
+select is((select count(*)::integer from jsonb_array_elements(asset_mark_reference_snapshot()->'rows'->0->'missing_references')g where g->>'reason'='provider_plan'),4,'owner receives the specific provider restriction');
+reset role;
+select merge_mark_observations('PLAN_LIMIT',jsonb_build_array(jsonb_build_object('time',extract(epoch from now()-interval '5 minutes 15 seconds')*1000,'price','100')),'hyperliquid_mark');
+select refresh_mark_reference_coverage();
+select is((mark_reference_health()->>'ready')::integer,1,'local recorded marks restore coverage despite an archive restriction');
+select is((mark_reference_health()->>'blocked')::integer,3,'only genuinely missing horizons retain the plan warning');
+select * from finish();
+rollback;

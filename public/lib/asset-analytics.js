@@ -49,7 +49,7 @@ function mergePoints(cached, live) {
 export function applyMarkReferenceSnapshot(snapshot, histories) {
   const asOf=Date.parse(snapshot?.asOf);
   if(!Number.isFinite(asOf)||!Array.isArray(snapshot?.rows))throw new Error("Invalid mark reference snapshot");
-  let count=0, missing=0, unavailable=0;
+  let count=0, missing=0, unavailable=0, blocked=0;
   const staged=new Map();
   const missingReferences=new Map();
   const horizons=[5,10,30,60,360,1440,10080];
@@ -69,30 +69,33 @@ export function applyMarkReferenceSnapshot(snapshot, histories) {
         if(!horizons.includes(horizon)||ready.has(horizon)||gaps.has(horizon)||!["unavailable","recovering"].includes(gap.status))throw new Error("Invalid missing mark reference");
         // A completed archive request can be newer than the last 15-second audit.
         if(gap.status==="unavailable"&&(!Number.isFinite(checkedAt)||checkedAt>asOf+60000||asOf-checkedAt>7200000))throw new Error("Unverified mark availability");
-        gaps.set(horizon,{status:gap.status,checkedAt:Number.isFinite(checkedAt)?checkedAt:null,retryAt:Number.isFinite(retryAt)?retryAt:null});
+        gaps.set(horizon,{reason:gap.reason==="provider_plan"?"provider_plan":null,status:gap.status,checkedAt:Number.isFinite(checkedAt)?checkedAt:null,retryAt:Number.isFinite(retryAt)?retryAt:null});
       }
       if(ready.size+gaps.size!==7)throw new Error("Incomplete mark availability");
     }
     missing+=Math.max(0,7-points.length);
     unavailable+=[...gaps.values()].filter(gap=>gap.status==="unavailable").length;
+    blocked+=[...gaps.values()].filter(gap=>gap.status==="recovering"&&gap.reason==="provider_plan").length;
     missingReferences.set(row.asset,gaps);
     staged.set(row.asset,points.sort((a,b)=>a.time-b.time));count++;
   }
   for(const [asset,points]of staged)histories.set(asset,points);
-  return {asOf,count,missingReferences,missing,unavailable,recovering:missing-unavailable};
+  return {asOf,count,missingReferences,missing,unavailable,blocked,recovering:missing-unavailable-blocked};
 }
 
-export function markReferenceNotice({asOf,missing=0,unavailable=0},now=Date.now()) {
+export function markReferenceNotice({asOf,missing=0,unavailable=0,blocked=0},now=Date.now()) {
   if(!asOf)return {detail:" · LOADING REFERENCES",warning:true};
   if(now-asOf>60000)return {detail:" · REFERENCES STALE — RETRYING",warning:true};
-  const recovering=Math.max(0,missing-unavailable),parts=[];
+  const recovering=Math.max(0,missing-unavailable-blocked),parts=[];
   if(recovering)parts.push(`${recovering} ${recovering===1?"REFERENCE":"REFERENCES"} RECOVERING`);
+  if(blocked)parts.push(`${blocked} ${blocked===1?"DOT":"DOTS"}: ARCHIVE PLAN LIMIT`);
   if(unavailable)parts.push(`${unavailable} ${unavailable===1?"DOT":"DOTS"}: NO HISTORICAL DATA`);
-  return {detail:parts.length?" · "+parts.join(" · "):"",warning:recovering>0};
+  return {detail:parts.length?" · "+parts.join(" · "):"",warning:recovering>0||blocked>0};
 }
 
 export function missingMarkReferenceDetail(label,gap,now=Date.now()) {
   const prefix=label.toUpperCase();
+  if(gap?.status==="recovering"&&gap.reason==="provider_plan")return `${prefix} · The archive's Free plan excludes today's historical marks. Live prices and local recording continue. This dot becomes available when the server has recorded enough history, or archive access is upgraded.`;
   if(gap?.status!=="unavailable")return `${prefix} · Waiting for a verified historical mark. Recovery retries automatically.`;
   const stamp=time=>new Date(time).toISOString().replace("T"," ").replace(/\.\d{3}Z$/," UTC");
   return `${prefix} · No historical mark data was returned for this period. Retrying automatically.${gap.checkedAt?` Last checked ${stamp(gap.checkedAt)}.`:""}${gap.retryAt>now?` Next retry ${stamp(gap.retryAt)}.`:""}`;

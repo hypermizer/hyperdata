@@ -59,3 +59,23 @@ Deno.test("archive marks reject other assets, oracle-only rows, future observati
   );
   assertThrows(() => archiveMarkUrl("BTC/../../auth", 1000, 3000));
 });
+Deno.test("only an explicit current-day plan denial pauses archive retries until UTC rollover", async () => {
+  const { archiveMarkFailure } = await import("../archive-mark-data.ts");
+  const now = Date.UTC(2026, 10, 30, 16);
+  assertEquals(archiveMarkFailure(403, { reason: "today_needs_build" }, now), {
+    error: "Archive plan excludes current-day history",
+    retry: 8 * 3600 + 60,
+  });
+  assertEquals(archiveMarkFailure(403, { reason: "invalid_key" }, now), {
+    error: "Archive price request 403",
+    retry: 3600,
+  });
+  assertEquals(archiveMarkFailure(503, { reason: "today_needs_build" }, now), {
+    error: "Archive price request 503",
+    retry: 60,
+  });
+  assertEquals(archiveMarkFailure(403, null, now), {
+    error: "Archive price request 403",
+    retry: 3600,
+  });
+});

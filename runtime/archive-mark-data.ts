@@ -56,3 +56,24 @@ export function parseArchiveMarks(
     cursor: body.meta.has_more ? body.meta.next_cursor as string : null,
   };
 }
+
+// Interpret only the provider's explicit plan restriction, never arbitrary 403s.
+export function archiveMarkFailure(
+  status: number,
+  body: unknown,
+  now = Date.now(),
+) {
+  const value = body as { reason?: unknown };
+  if (status === 403 && value?.reason === "today_needs_build") {
+    const tomorrow = new Date(now);
+    tomorrow.setUTCHours(24, 0, 0, 0);
+    return {
+      error: "Archive plan excludes current-day history",
+      retry: Math.ceil((tomorrow.getTime() - now) / 1000) + 60,
+    };
+  }
+  return {
+    error: "Archive price request " + status,
+    retry: status === 403 ? 3600 : 60,
+  };
+}

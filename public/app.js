@@ -4,7 +4,7 @@ import { createAssetChart } from "./asset-chart.js?v=20261109-owner";
 import { createAssetLiquidations } from "./asset-liquidations.js?v=20261123-tradfi1";
 import { alertDeliverySummary, displayRule, listenerHealth, priceStreamHealth, normalizeAlertRuleInput } from "./lib/alert-rules.js?v=20261110-charts3";
 import { ASSET_CATEGORY_TABS, calculateDailyVolatility, calculateHourlyRsi, displayAssetSymbol, filterAssets, formatFundingApr, formatMaxLeverage, hydrateAssetUniverse, isNewAsset, nextColumnSort, sortAssets, unseenNewAssetIds } from "./lib/assets.js?v=20261123-tradfi1";
-import { applyAssetAnalyticsRows, applyMarkReferenceSnapshot, markReferenceNotice, missingMarkReferenceDetail, recordLivePricePoint } from "./lib/asset-analytics.js?v=20261117-dot-availability2";
+import { applyAssetAnalyticsRows, applyMarkReferenceSnapshot, markReferenceNotice, missingMarkReferenceDetail, recordLivePricePoint } from "./lib/asset-analytics.js?v=20261130-history1";
 import {
   applyLiveMarketContext,
   buildPriceChangeSignals,
@@ -74,6 +74,7 @@ const state = {
   dotReferenceAsOf: 0,
   dotReferenceMissing: 0,
   dotReferenceUnavailable: 0,
+  dotReferenceBlocked: 0,
   dotMissingReferences: new Map(),
   dotVolatility: new Map(),
   supabase: createWatchlistClient(APP_CONFIG),
@@ -416,6 +417,7 @@ async function loadDotReferences(){
     state.dotVolatility=new Map(data.rows.map(row=>[row.asset,Number(row.five_minute_volatility)]));
     state.dotReferenceMissing=applied.missing;
     state.dotReferenceUnavailable=applied.unavailable;
+    state.dotReferenceBlocked=applied.blocked;
     state.dotMissingReferences=applied.missingReferences;
     renderConnectionStatus();
     if(state.catalog.length)scheduleMarketRender();
@@ -1026,7 +1028,7 @@ function renderConnectionStatus(detail = "") {
     lastMessageAt: state.streamMessageAt,
     detail,
   });
-  const reference=markReferenceNotice({asOf:state.dotReferenceAsOf,missing:state.dotReferenceMissing,unavailable:state.dotReferenceUnavailable});
+  const reference=markReferenceNotice({asOf:state.dotReferenceAsOf,missing:state.dotReferenceMissing,unavailable:state.dotReferenceUnavailable,blocked:state.dotReferenceBlocked});
   const label=health.label+reference.detail;
   if (elements.connectionLabel.textContent !== label) {
     elements.connectionLabel.textContent = label;
