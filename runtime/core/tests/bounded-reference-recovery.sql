@@ -22,5 +22,12 @@ update mark_archive_jobs set state='running',points_received=10,first_point_ms=n
 select ok(finish_mark_archive_page('RECOVERY_MISSING',10080,'00000000-0000-0000-0000-000000000029','[]',null,null,0,null),'legacy pagination can complete');
 select is((select empty_checked_at is null from mark_archive_jobs where asset='RECOVERY_MISSING' and band=10080),true,'unknown legacy page history cannot prove an empty prefix');
 select ok((select end_ms-start_ms=17*60000 from mark_archive_jobs where asset='RECOVERY_MISSING' and band=1440),'long-horizon repair requests only the necessary bounded window');
+update mark_archive_jobs set state='pending',retry_at=now()+interval '1 hour',updated_at=now()-interval '2 minutes',last_error='Archive request budget/reserve reached' where band=1440;
+select refresh_mark_reference_coverage();
+select is((select retry_at<=now() from mark_archive_jobs where asset='RECOVERY_MISSING' and band=1440),true,'a newly missing reference bypasses an older proactive-budget cooldown');
+select is((select retry_at>now() from mark_archive_jobs where asset='RECOVERY_READY' and band=1440),true,'healthy proactive work keeps its existing cooldown');
+update mark_archive_jobs set retry_at=now()+interval '1 hour',updated_at=now() where asset='RECOVERY_MISSING' and band=1440;
+select refresh_mark_reference_coverage();
+select is((select retry_at>now() from mark_archive_jobs where asset='RECOVERY_MISSING' and band=1440),true,'recent budget failures cannot create a busy retry loop');
 select * from finish();
 rollback;
