@@ -29,7 +29,7 @@ sudo cp scripts/price-stream/*.ts "$release_path/scripts/price-stream/"
 sudo install -d "$release_path/scripts/lib"
 sudo cp scripts/refresh-asset-analytics.mjs "$release_path/scripts/"
 sudo cp scripts/lib/{asset-analytics-refresh,local-data}.js "$release_path/scripts/lib/"
-sudo env DENO_DIR=/opt/hyperdata-runtime/cache /usr/local/bin/deno cache --frozen --config "$release_path/supabase/functions/deno.json" "$release_path/runtime/api.ts" "$release_path/runtime/monitor.ts" "$release_path/runtime/watchdog.ts" "$release_path/runtime/liquidation-collector.ts" "$release_path/runtime/owner-backend.ts" "$release_path/runtime/core-worker.ts" "$release_path/runtime/core-maintenance.ts" "$release_path/runtime/market-history.ts" "$release_path/runtime/archive-mark-history.ts" "$release_path/runtime/pair-worker.ts" "$release_path/runtime/rsi-collector.js"
+sudo env DENO_DIR=/opt/hyperdata-runtime/cache /usr/local/bin/deno cache --frozen --config "$release_path/supabase/functions/deno.json" "$release_path/runtime/api.ts" "$release_path/runtime/monitor.ts" "$release_path/runtime/watchdog.ts" "$release_path/runtime/owner-backend.ts" "$release_path/runtime/core-worker.ts" "$release_path/runtime/core-maintenance.ts" "$release_path/runtime/market-history.ts" "$release_path/runtime/archive-mark-history.ts" "$release_path/runtime/pair-worker.ts" "$release_path/runtime/rsi-collector.js"
 sudo chown -R root:root "$release_path" /opt/hyperdata-runtime/cache
 sudo chmod -R a+rX "$release_path" /opt/hyperdata-runtime/cache
 sudo ln -sfn "$release_path" /opt/hyperdata-runtime/current.next
@@ -51,13 +51,7 @@ sudo systemctl enable hyperdata-api hyperdata-stream hyperdata-monitor hyperdata
 sudo systemctl restart hyperdata-api hyperdata-stream hyperdata-monitor
 sudo systemctl start hyperdata-watchdog.timer hyperdata-backup.timer
 sudo systemctl is-active hyperdata-api hyperdata-stream hyperdata-monitor
-if sudo test -s /etc/hyperdata/liquidations.env; then
- sudo install -m 0644 scripts/systemd/hyperdata-liquidations.service /etc/systemd/system/
- sudo systemctl daemon-reload
- sudo systemctl enable hyperdata-liquidations
- sudo systemctl restart hyperdata-liquidations
- sudo systemctl is-active hyperdata-liquidations
-fi
+bash scripts/retire-liquidation-map.sh
 if sudo test -s /etc/hyperdata/tailnet.env; then
  sudo install -m 0644 scripts/systemd/hyperdata-tailnet.service /etc/systemd/system/
  sudo systemctl daemon-reload

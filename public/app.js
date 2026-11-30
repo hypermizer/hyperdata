@@ -1,7 +1,6 @@
 import { APP_CONFIG } from "./config.js?v=20261109-owner";
-import { createAlertRuntimeClient } from "./lib/alert-client.js?v=20261109-owner";
-import { createAssetChart } from "./asset-chart.js?v=20261109-owner";
-import { createAssetLiquidations } from "./asset-liquidations.js?v=20261123-tradfi1";
+import { createAlertRuntimeClient } from "./lib/alert-client.js?v=20261130-remove-maps1";
+import { createAssetChart } from "./asset-chart.js?v=20261130-remove-maps1";
 import { alertDeliverySummary, displayRule, listenerHealth, priceStreamHealth, normalizeAlertRuleInput } from "./lib/alert-rules.js?v=20261110-charts3";
 import { ASSET_CATEGORY_TABS, calculateDailyVolatility, calculateHourlyRsi, displayAssetSymbol, filterAssets, formatFundingApr, formatMaxLeverage, hydrateAssetUniverse, isNewAsset, nextColumnSort, sortAssets, unseenNewAssetIds } from "./lib/assets.js?v=20261123-tradfi1";
 import { applyAssetAnalyticsRows, applyMarkReferenceSnapshot, markReferenceNotice, missingMarkReferenceDetail, recordLivePricePoint } from "./lib/asset-analytics.js?v=20261130-history1";
@@ -16,7 +15,7 @@ import {
   normalizeCandle,
 } from "./lib/hyperliquid.js?v=20261123-tradfi1";
 import { getAssetMarketCatalog } from "./lib/market-catalog.js?v=20261123-tradfi1";
-import { createChartGrid } from "./charts.js?v=20261110-charts3";
+import { createChartGrid } from "./charts.js?v=20261130-remove-maps1";
 import { createPairView } from "./pair.js?v=20261123-tradfi1";
 import { createMartingaleView } from "./martingale.js?v=20261123-tradfi1";
 import { createRsiView } from "./rsi.js?v=20261123-tradfi1";
@@ -138,7 +137,6 @@ const elements = {
   watchedFirst: document.querySelector("#watched-first"),
 };
 
-const liquidationView = createAssetLiquidations(state.alertClient, (asset) => state.markets.get(asset)?.markPrice);
 const chartGrid = createChartGrid({ client: state.supabase, getAssets: () => state.watchlist, getMarket: (asset) => state.markets.get(asset), getReady: () => state.watchlistReady });
 const pairView = createPairView({ client: state.supabase, getCatalog: () => state.catalog });
 const martingaleView = createMartingaleView({ client: state.supabase, getCatalog: () => state.catalog, getMarket: (asset) => state.markets.get(asset) });
@@ -795,8 +793,7 @@ async function loadAssetChart(asset, interval) {
     state.assetChart = createAssetChart(elements.assetChart, (time) => {
       state.assetChartCursorTime = time;
       renderAssetBarReadout();
-    }, (band) => liquidationView.inspect(band));
-    liquidationView.setChart(asset,state.assetChart);
+    });
     const candles = await fetchCandles(asset, interval, MAX_CANDLE_BARS);
     if (token !== state.assetChartLoadToken || state.assetChartAsset !== asset || state.assetChartInterval !== interval) return;
     const liveCandles = state.assetCandles;
@@ -806,7 +803,6 @@ async function loadAssetChart(asset, interval) {
     elements.assetChartStatus.textContent = "";
   } catch (error) {
     if (token !== state.assetChartLoadToken) return;
-    liquidationView.setChart(null,null);
     state.assetChart?.destroy();
     state.assetChart = null;
     elements.assetChart.replaceChildren();
@@ -832,7 +828,6 @@ function updateAssetCandle(rawCandle) {
 }
 
 function destroyAssetChart() {
-  liquidationView.setChart(null,null);
   state.assetChartLoadToken += 1;
   window.clearTimeout(state.assetChartRetryTimer);
   state.assetChartRetryTimer = null;

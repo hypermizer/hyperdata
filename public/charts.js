@@ -1,4 +1,4 @@
-import { createAssetChart } from "./asset-chart.js?v=20261110-charts3";
+import { createAssetChart } from "./asset-chart.js?v=20261130-remove-maps1";
 import { CANDLE_INTERVALS, mergeLiveCandle, normalizeCandle } from "./lib/hyperliquid.js?v=20261123-tradfi1";
 import { chartRequest, chartWindows, fetchChartCandles, moveChart, normalizeChartPreferences, orderedChartAssets } from "./lib/chart-grid.js?v=20261110-charts3";
 import { displayAssetSymbol } from "./lib/assets.js?v=20261123-tradfi1";
@@ -130,7 +130,7 @@ export function createChartGrid({ client, getAssets, getMarket, getReady = () =>
         grid.insertBefore(card.node, grid.children[index] ?? null); focused?.focus({ preventScroll: true });
       }
       if (!card.chart) {
-        try { card.chart = createAssetChart(card.chartElement, undefined, undefined, { height: preferences.height, onRangeChange: (range) => {
+        try { card.chart = createAssetChart(card.chartElement, undefined, { height: preferences.height, onRangeChange: (range) => {
           if (card.applying || !card.loadedKey || !active || Date.now() > card.gestureUntil) return;
           const current = preferences.ranges[asset];
           if (current && Math.abs(current.from - range.from) < 1 && Math.abs(current.to - range.to) < 1) return;

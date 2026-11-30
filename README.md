@@ -18,7 +18,7 @@ Dot references cover every active asset, independent of favourites or open brows
 
 The supervised server runtime evaluates Hyperliquid mark-price WebSocket updates, syncs qualifying touches to disk, and atomically records occurrences and independent delivery jobs in local PostgreSQL. A separate HTTP monitor checks every 15 seconds. Ntfy sends directly from the server with leases, retries, health checks, and an independent external watchdog.
 
-The root volume is 240 GiB; a separate 50 GiB encrypted volume holds both databases, liquidation data, and backups. Backups run every 15 minutes to Ohio and Tokyo. The API uses a separate HTTPS Elastic IP, mutual TLS, CSRF protection, a restricted database role, and a Unix socket. Provider secrets stay outside the API and source tree.
+The root volume is 240 GiB; a separate 50 GiB encrypted volume holds both databases and backups. Backups run every 15 minutes to Ohio and Tokyo. The API uses a separate HTTPS Elastic IP, mutual TLS, CSRF protection, a restricted database role, and a Unix socket. Provider secrets stay outside the API and source tree.
 
 The CHARTS tab displays live candle charts for watched assets. Shared candle/history sliders, grid columns/rows, chart height, drag order, and individual pan/zoom views persist in local PostgreSQL with a browser cache.
 
@@ -33,10 +33,6 @@ Saved pairs retain observed marks separately from the rolling eight-day all-asse
 `hyperdata-pairs.service` monitors saved pairs without an open browser, with WebSocket reconnects and HTTP mark recovery. Optional profit/loss, exposure and liquidation alerts send ntfy only and default off. SQL latches crossings, requires three clear samples to rearm, imposes a 30-minute cooldown and caps each pair/metric at four notices per 24 hours. Delivery uses persistent leases and at most six attempts with increasing delays. Stale or unreconciled data withholds alerts. Overlapping account pair allocations are rejected to avoid double attribution. The pair worker no longer loads historical candle-provider credentials or makes archived comparison-baseline requests.
 
 The feed normally updates about once per second. Exchange outages and provider/iPhone conditions prevent a hard real-time guarantee. See [price alert operations](docs/price-alerts.md) for semantics, deployment, verification, backups, and recovery.
-
-## Liquidation visualization
-
-Open an asset chart in the private server app and enable **Show liquidation levels**. Current long/short exposure appears at the right edge; an optional 24-hour heatmap shows historical snapshots behind the candles. Range/side filters, nearby zones, snapshot age, and coverage details are included. A separate collector keeps the 0xArchive key on the server and caches data independently of alerts. These are approximately five-minute projected snapshots, with position-state limitations shown in the UI. See [liquidation operations](docs/liquidations.md).
 
 ## Paper trading
 

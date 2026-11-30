@@ -9,9 +9,9 @@ Hyperdata's app files run only on the Ohio server. Open its card in the Webapp g
 
 iPhone ntfy notifications open the Tailscale Alerts page; external health probes retain the certificate endpoint.
 
-Both entrances serve the same release, alert database, liquidation cache, and owner data. There is no separate Hyperdata sign-in, sign-out button, or email-link flow. The owner is configured server-side as the existing Jason account. The gateway's own login remains in place. The certificate entrance authenticates with the existing browser client CA; the Tailscale entrance requires the configured owner Tailscale identity and the existing gateway session.
+Both entrances serve the same release, alert database and owner data. There is no separate Hyperdata sign-in, sign-out button, or email-link flow. The owner is configured server-side as the existing Jason account. The gateway's own login remains in place. The certificate entrance authenticates with the existing browser client CA; the Tailscale entrance requires the configured owner Tailscale identity and the existing gateway session.
 
-The gateway's legacy `/hyperdata/` launch route selects the matching entrance. Assets, alerts, liquidation overlays, and other navigation remain within the selected Hyperdata origin. The dedicated desktop/terminal origins, terminal transports, and terminal-session revocation are unchanged.
+The gateway's legacy `/hyperdata/` launch route selects the matching entrance. Assets, alerts, and other navigation remain within the selected Hyperdata origin. The dedicated desktop/terminal origins, terminal transports, and terminal-session revocation are unchanged.
 
 ## Tailscale boundary
 
@@ -25,7 +25,7 @@ The API permits exactly the certificate and Tailscale origins for writes and use
 
 All app storage and processors run on the Ohio server. The browser sends same-origin `/api/owner/` requests through the certificate/CSRF API to the separate `hyperdata-owner` service. That service signs a short-lived fixed-owner local JWT, forwards approved tables/RPCs to Unix-only PostgREST, and executes paper-command, news, and fundamentals handlers locally. Existing row policies and financial SQL functions still enforce ownership and ledger permissions. Hosted authentication, password login, and token refresh are not involved.
 
-The `hyperdata_core` database holds the migrated application data; `hyperdata` continues to hold live alerts and liquidation caches. A non-inheriting PostgREST database role connects using peer authentication on the private PostgreSQL socket. Neither database nor PostgREST listens on TCP. Only the owner service and supervised core processors can reach the PostgREST socket; only the API can reach the owner-service socket. Signing and service credentials are root-protected and never reach the browser or certificate API.
+The `hyperdata_core` database holds the migrated application data; `hyperdata` continues to hold live alerts. A non-inheriting PostgREST database role connects using peer authentication on the private PostgreSQL socket. Neither database nor PostgREST listens on TCP. Only the owner service and supervised core processors can reach the PostgREST socket; only the API can reach the owner-service socket. Signing and service credentials are root-protected and never reach the browser or certificate API.
 
 The locally bundled protocol client stores no authentication session. Five-second paper account refreshes use the private API. Old public hosting, Supabase functions, and hosted schedules are retired; the former Data API exposes an empty schema. The paid Supabase project remains a frozen source archive, with mutation guards across all former app tables. See [local data operations](local-data.md).
 

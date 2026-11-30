@@ -1,6 +1,4 @@
-import { LiquidationPrimitive } from "./lib/liquidations.js?v=20261109-liquidations";
-
-export function createAssetChart(container, onCursorTime = () => {}, onLiquidationHover = () => {}, options = {}) {
+export function createAssetChart(container, onCursorTime = () => {}, options = {}) {
   const library = window.LightweightCharts;
   if (!library?.createChart || !library?.CandlestickSeries || !library?.HistogramSeries) {
     throw new Error("Chart library unavailable.");
@@ -39,12 +37,9 @@ export function createAssetChart(container, onCursorTime = () => {}, onLiquidati
     lastValueVisible: false,
     priceLineVisible: false,
   });
-  const liquidations = new LiquidationPrimitive();
-  candleSeries.attachPrimitive(liquidations);
   volumeSeries.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
   chart.subscribeCrosshairMove((parameter) => {
     onCursorTime(typeof parameter.time === "number" ? parameter.time : null);
-    onLiquidationHover(liquidations.inspectPrice(parameter.point ? candleSeries.coordinateToPrice(parameter.point.y) : null));
   });
   let applyingRange = false;
   if (options.onRangeChange) chart.timeScale().subscribeVisibleTimeRangeChange((range) => {
@@ -77,7 +72,6 @@ export function createAssetChart(container, onCursorTime = () => {}, onLiquidati
         candleSeries.applyOptions({ priceFormat: { type: "price", precision, minMove: 10 ** -precision } });
       }
       candleSeries.setData(candles.map(candlePoint));
-      liquidations.setCandles(candles);
       volumeSeries.setData(candles.map(volumePoint));
       if (resetView) {
         const finalIndex = candles.length - 1;
@@ -86,12 +80,9 @@ export function createAssetChart(container, onCursorTime = () => {}, onLiquidati
     },
     update(candle) {
       candleSeries.update(candlePoint(candle));
-      liquidations.updateCandle(candle);
       volumeSeries.update(volumePoint(candle));
     },
-    setLiquidations(data) { liquidations.setData(data); },
     destroy() {
-      candleSeries.detachPrimitive(liquidations);
       chart.remove();
     },
   };

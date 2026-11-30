@@ -176,74 +176,6 @@ Deno.test("independent watchdog certificate can read health but cannot read or c
   );
 });
 
-Deno.test("liquidation cache and collection demand require owner authentication and CSRF; health clients are excluded", async () => {
-  let watched = 0;
-  const api = alertApi(store, {
-    origin,
-    owner,
-    healthFingerprints: ["B".repeat(40)],
-    liquidations: {
-      read: (asset) => Promise.resolve({ asset, latest: null, history: [] }),
-      watch: () => {
-        watched++;
-        return Promise.resolve(true);
-      },
-    },
-  });
-  const url = origin + "/api/liquidations?asset=xyz%3AGOLD";
-  assertEquals((await api(new Request(url))).status, 403);
-  assertEquals(
-    (await api(
-      new Request(url, {
-        headers: { ...base, "x-hyperdata-certificate": "B".repeat(40) },
-      }),
-    )).status,
-    403,
-  );
-  const r = await api(new Request(url, { headers: base }));
-  assertEquals(r.status, 200);
-  assertEquals((await r.json()).asset, "xyz:GOLD");
-  assertEquals(
-    (await api(
-      new Request(origin + "/api/liquidations?asset=..%2FBTC", {
-        headers: base,
-      }),
-    )).status,
-    400,
-  );
-  const body = JSON.stringify({ asset: "BTC", history: true });
-  assertEquals(
-    (await api(
-      new Request(origin + "/api/liquidations/watch", {
-        method: "POST",
-        headers: { ...base, origin, "content-type": "application/json" },
-        body,
-      }),
-    )).status,
-    403,
-  );
-  const session = await (await api(
-    new Request(origin + "/api/alerts/session", { headers: base }),
-  )).json();
-  const headers = {
-    ...base,
-    origin,
-    "content-type": "application/json",
-    "x-csrf-token": session.csrf,
-    cookie: `__Host-hyperdata-csrf=${session.csrf}`,
-  };
-  assertEquals(
-    (await api(
-      new Request(origin + "/api/liquidations/watch", {
-        method: "POST",
-        headers,
-        body,
-      }),
-    )).status,
-    202,
-  );
-  assertEquals(watched, 1);
-});
 Deno.test("private health reports a local core failure without exposing account data", async () => {
   const api = alertApi({
     ...store,
@@ -273,8 +205,8 @@ Deno.test("private health reports a local core failure without exposing account 
   assertEquals(data.core.accountSyncFresh, false);
   assertEquals(Object.hasOwn(data.core, "accounts"), false);
 });
-Deno.test("TradFi catalog gates new alerts and liquidation requests without changing account data", async () => {
-  let created = 0, watched = 0;
+Deno.test("TradFi catalog gates new alerts without changing account data", async () => {
+  let created = 0;
   const guarded = {
     ...store,
     create: () => {
@@ -286,13 +218,6 @@ Deno.test("TradFi catalog gates new alerts and liquidation requests without chan
     origin,
     owner,
     supportsAsset: (asset: string) => Promise.resolve(asset === "xyz:NVDA"),
-    liquidations: {
-      read: () => Promise.resolve({}),
-      watch: () => {
-        watched++;
-        return Promise.resolve(true);
-      },
-    },
   };
   const api = alertApi(guarded, options),
     session = await (await api(
@@ -336,27 +261,61 @@ Deno.test("TradFi catalog gates new alerts and liquidation requests without chan
   );
   assertEquals((await api(rule("xyz:NVDA"))).status, 201);
   assertEquals(created, 1);
-  assertEquals(
-    (await api(
-      new Request(origin + "/api/liquidations?asset=BTC", { headers: base }),
-    )).status,
-    400,
-  );
-  assertEquals(
-    (await api(
-      new Request(origin + "/api/liquidations/watch", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ asset: "BTC" }),
-      }),
-    )).status,
-    400,
-  );
-  assertEquals(watched, 0);
   const unavailable = alertApi(guarded, {
     ...options,
     supportsAsset: () => Promise.reject(Error("offline")),
   });
   assertEquals((await unavailable(rule("xyz:NVDA"))).status, 503);
   assertEquals(created, 1);
+});
+
+Deno.test("retired map routes cannot serve snapshots or enqueue collection", async () => {
+  let calls = 0;
+  const api = alertApi({
+    ...store,
+    create: () => {
+      calls++;
+      return Promise.resolve({});
+    },
+  }, {
+    origin,
+    owner,
+    ownerBackend: () => {
+      calls++;
+      return Promise.resolve(Response.json({}));
+    },
+  });
+  const response = await api(
+      new Request(origin + "/api/alerts/session", { headers: base }),
+    ),
+    session = await response.json();
+  const headers = {
+    ...base,
+    origin,
+    "content-type": "application/json",
+    "x-csrf-token": session.csrf,
+    cookie: "__Host-hyperdata-csrf=" + session.csrf,
+  };
+  assertEquals(
+    (await api(
+      new Request(origin + "/api/liquidations?asset=xyz:NVDA", { headers }),
+    )).status,
+    404,
+  );
+  assertEquals(
+    (await api(
+      new Request(origin + "/api/liquidations/watch", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ asset: "xyz:NVDA" }),
+      }),
+    )).status,
+    404,
+  );
+  assertEquals(calls, 0);
+  assertEquals(
+    (await api(new Request(origin + "/api/liquidations?asset=xyz:NVDA")))
+      .status,
+    403,
+  );
 });
