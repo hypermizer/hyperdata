@@ -6,6 +6,7 @@ import {
   candleHistoryPoints,
   historyCatalog,
   historyFrameExtendsCatalog,
+  historyPersistenceDue,
   historySamples,
   repairRequestWeight,
 } from "./market-history-data.ts";
@@ -308,8 +309,15 @@ while (!stopped) {
     lastPingAt = Date.now();
   }
   if (
-    catalogRevision !== persistedCatalogRevision || !lastPersisted ||
-    Date.now() - Date.parse(lastPersisted) >= 60000
+    historyPersistenceDue({
+      catalogChanged: catalogRevision !== persistedCatalogRevision,
+      lastPersisted,
+      sampled: lastSampleCount,
+      expected: catalog.length,
+      fresh: [...contexts.values()].filter((v) =>
+        Date.now() - v.at < 15000
+      ).length,
+    })
   ) {
     void persist();
   }

@@ -108,3 +108,18 @@ export function historyFrameExtendsCatalog(
   }
   return false;
 }
+
+export function historyPersistenceDue(
+  state: {
+    lastPersisted: string | null;
+    sampled: number;
+    expected: number;
+    fresh: number;
+    catalogChanged: boolean;
+  },
+  now = Date.now(),
+) {
+  return state.catalogChanged || !state.lastPersisted ||
+    now - Date.parse(state.lastPersisted) >= 60000 ||
+    state.sampled < state.expected && state.fresh > state.sampled;
+}

@@ -130,3 +130,26 @@ Deno.test("delisted-only venues remain represented in the feed shape without rea
     true,
   );
 });
+
+Deno.test("newly arriving market quotes persist immediately without repeatedly writing unchanged incomplete coverage", async () => {
+  const { historyPersistenceDue } = await import("../market-history-data.ts");
+  const now = Date.now(),
+    state = {
+      lastPersisted: new Date(now - 1000).toISOString(),
+      sampled: 170,
+      expected: 171,
+      fresh: 170,
+      catalogChanged: false,
+    };
+  assertEquals(historyPersistenceDue(state, now), false);
+  assertEquals(historyPersistenceDue({ ...state, fresh: 171 }, now), true);
+  assertEquals(
+    historyPersistenceDue({ ...state, sampled: 171, fresh: 171 }, now),
+    false,
+  );
+  assertEquals(
+    historyPersistenceDue({ ...state, catalogChanged: true }, now),
+    true,
+  );
+  assertEquals(historyPersistenceDue(state, now + 60000), true);
+});
