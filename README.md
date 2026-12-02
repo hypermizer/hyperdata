@@ -58,6 +58,8 @@ The **MARTINGALE** view plans a leveraged position with configurable drawdown ad
 
 The **RSI** view compares all assets across the seven dot intervals plus monthly and yearly RSI(14), with Yahoo Finance fallback where Hyperliquid history is insufficient. A shared collector maintains completed-candle calculations; every cell identifies its source and timing. See [RSI data and operations](docs/rsi.md).
 
+The **BETA** view compares two TradFi perpetuals using upside/downside beta, correlation, R² and geometric per-candle capture. Choose custom UTC start/end times and candle sizes, including custom minute intervals. The main chart rebases both assets to 100 at their first shared close; the return scatter plots B on the horizontal axis and separate conditional fits. Only consecutive matching completed candles with trades contribute returns. Actual coverage, gaps and sample counts remain explicit; the exchange's recent-candle limits can require wider sampling. Settings and chart range save privately in the local database, with pending browser persistence. THROUGH NOW refreshes completed history about once per minute while visible. The view uses free Hyperliquid candles and makes no 0xArchive requests.
+
 ## Local development
 
 ```bash

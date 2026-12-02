@@ -10,6 +10,8 @@ test("site routes resolve top-level and nested utility views", () => {
   });
   assert.equal(routeFor("compare"), "#/pair");
   assert.equal(routeFor("pair"), "#/pair");
+  assert.equal(routeFor("beta"), "#/beta");
+  assert.equal(parseRoute("#/beta").view, "beta");
   assert.equal(routeFor("martingale"), "#/martingale");
   assert.equal(routeFor("rsi"), "#/rsi");
   assert.equal(parseRoute("#/rsi").view,"rsi");

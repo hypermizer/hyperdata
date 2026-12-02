@@ -243,3 +243,13 @@ Deno.test("live history and metadata writes use consistent row ordering under co
  const rows=await r.json();assertEquals(rows.length,2);
  for(const row of rows){assertEquals(row.average_daily_volume,123);assertEquals(row.price_history.at(-1).price,100);}
 });
+
+Deno.test('BETA settings preserve custom UTC ranges, candle sizes and chart views privately',async()=>{
+ const settings={assetA:'xyz:NVDA',assetB:'xyz:AMD',interval:'custom',customMinutes:7,start:Date.UTC(2026,8,1),end:Date.UTC(2026,9,1),live:false,chart:'scatter',range:{from:1788220800,to:1790812800}};
+ let r=await call('beta_view_preferences',token,'POST',{user_id:owner,settings});assertEquals(r.status,201);await r.body?.cancel();
+ r=await call('beta_view_preferences',token);assertEquals((await r.json())[0].settings,settings);
+ const stranger=await signLocalToken(secret,{role:'authenticated',sub:'00000000-0000-0000-0000-000000000778',email:'someone-else@example.com'});
+ r=await call('beta_view_preferences',stranger);assertEquals(await r.json(),[]);
+ r=await call('beta_view_preferences',stranger,'POST',{user_id:owner,settings});assertEquals(r.status,403);await r.body?.cancel();
+ r=await call('beta_view_preferences?user_id=eq.'+owner,token,'PATCH',{settings:{...settings,chart:'prices'}});assertEquals(r.status,200);assertEquals((await r.json())[0].settings.chart,'prices');
+});

@@ -12,6 +12,7 @@ const tables = new Set([
   "comparison_preferences",
   "pair_trades",
   "pair_view_preferences",
+  "beta_view_preferences",
   "martingale_view_preferences",
   "pair_alert_outbox",
   "market_history_state",

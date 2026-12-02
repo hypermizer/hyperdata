@@ -1,0 +1,15 @@
+begin;
+select no_plan();
+select is(has_table_privilege('anon','beta_view_preferences','SELECT'),false,'beta comparisons are private');
+select is(has_table_privilege('service_role','beta_view_preferences','UPDATE'),false,'runtime workers cannot rewrite beta settings');
+insert into auth.users(id,email)values('00000000-0000-0000-0000-000000000881','jasonblick@zohomail.com'),('00000000-0000-0000-0000-000000000882','stranger@example.com');
+set local role authenticated;
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000881","email":"jasonblick@zohomail.com"}',true);
+insert into beta_view_preferences(user_id,settings)values('00000000-0000-0000-0000-000000000881','{"assetA":"xyz:NVDA","assetB":"xyz:AMD","interval":"custom","customMinutes":10,"live":false,"start":1788220800000,"end":1790812800000,"chart":"scatter"}');
+select is((select settings->>'customMinutes'from beta_view_preferences),'10','custom sampling is preserved');
+select is((select settings->>'live'from beta_view_preferences),'false','fixed historical end is preserved');
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000882","email":"stranger@example.com"}',true);
+select is((select count(*)::integer from beta_view_preferences),0,'other identities cannot read comparisons');
+select throws_ok($$insert into beta_view_preferences(user_id,settings)values('00000000-0000-0000-0000-000000000881','{}')$$,'42501',null,'other identities cannot overwrite owner settings');
+reset role;
+select * from finish();rollback;
