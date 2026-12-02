@@ -13,6 +13,8 @@ const tables = new Set([
   "pair_trades",
   "pair_view_preferences",
   "beta_view_preferences",
+  "pair_scan_runs",
+  "pair_scan_results",
   "martingale_view_preferences",
   "pair_alert_outbox",
   "market_history_state",
@@ -38,6 +40,8 @@ const tables = new Set([
   "hyperliquid_account_positions",
 ]);
 const rpcs = new Set([
+  "start_pair_scan",
+  "cancel_pair_scan",
   "paper_fee_volume",
   "asset_history_updates",
   "asset_mark_reference_snapshot",

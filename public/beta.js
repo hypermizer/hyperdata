@@ -544,6 +544,12 @@ export function createBetaView({ client, getCatalog }) {
     }
   }, 1000);
   return {
+    setComparison(settings) {
+      update(settings);
+      lastLoad = 0;
+      controls();
+      catalogReady();
+    },
     setActive(next) {
       if (active === next) return;
       active = next;

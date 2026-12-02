@@ -1,5 +1,5 @@
 import { AssetPicker } from "./asset-picker.js?v=20261114-pair3";
-import { createPairMonitor } from "./pair-monitor.js?v=20261114-pair3";
+import { createPairMonitor } from "./pair-monitor.js?v=20261202-scan1";
 import { pairViewPreferences } from "./lib/pair-chart.js?v=20261123-tradfi1";
 const CACHE = "hyperdata.pair.view.v2";
 export function createPairView({ client, getCatalog }) {
@@ -161,6 +161,13 @@ export function createPairView({ client, getCatalog }) {
   }, 1000);
   void restore();
   return {
+    prepareComparison({assetA,assetB}) {
+      update({assetA,assetB,selectedPairId:null,selectionSet:true});
+      pickers[0].select(assetA);
+      pickers[1].select(assetB);
+      catalogReady();
+      monitor.prepareComparison();
+    },
     setActive(next) {
       catalogReady();
       document.querySelector("main").classList.toggle("pair-open", next);

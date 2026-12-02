@@ -16,15 +16,16 @@ import {
 } from "./lib/hyperliquid.js?v=20261123-tradfi1";
 import { getAssetMarketCatalog } from "./lib/market-catalog.js?v=20261123-tradfi1";
 import { createChartGrid } from "./charts.js?v=20261130-remove-maps1";
-import { createBetaView } from "./beta.js?v=20261202-beta2";
-import { createPairView } from "./pair.js?v=20261123-tradfi1";
+import { createBetaView } from "./beta.js?v=20261202-scan1";
+import { createPairScanView } from "./pair-scan.js?v=20261202-scan1";
+import { createPairView } from "./pair.js?v=20261202-scan1";
 import { createMartingaleView } from "./martingale.js?v=20261123-tradfi1";
 import { createRsiView } from "./rsi.js?v=20261123-tradfi1";
 import { fetchAssetFundamentals } from "./lib/fundamentals.js?v=20260801";
 import { fetchAssetNews } from "./lib/news.js?v=20260801-ranked";
 import { createWatchlistClient } from "./lib/supabase.js?v=20261110-charts3";
 import { deriveStreamHealth } from "./lib/stream-health.js?v=20260720-stream";
-import { parseRoute, routeFor } from "./lib/routes.js?v=20261202-beta1";
+import { parseRoute, routeFor } from "./lib/routes.js?v=20261202-scan1";
 
 const UTC_MINUTE_FORMATTER = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -142,6 +143,7 @@ const chartGrid = createChartGrid({ client: state.supabase, getAssets: () => sta
 const pairView = createPairView({ client: state.supabase, getCatalog: () => state.catalog });
 const martingaleView = createMartingaleView({ client: state.supabase, getCatalog: () => state.catalog, getMarket: (asset) => state.markets.get(asset) });
 const betaView = createBetaView({client:state.supabase,getCatalog:()=>state.catalog});
+const pairScanView = createPairScanView({client:state.supabase,onOpenBeta:settings=>{betaView.setComparison(settings);window.location.hash=routeFor("beta");},onOpenPair:settings=>{pairView.prepareComparison(settings);window.location.hash=routeFor("pair");}});
 const rsiView = createRsiView({client:state.supabase,getCatalog:()=>state.catalog,getWatched:()=>state.watchlist,toggleWatch:toggleWatchedAsset,getWatchPending:()=>state.favoritePending});
 wireEvents();
 initialize();
@@ -727,6 +729,7 @@ function renderRoute() {
   martingaleView.setActive(view === "martingale");
   rsiView.setActive(view === "rsi");
   betaView.setActive(view === "beta");
+  pairScanView.setActive(view === "pair-scan");
   if(view==="asset"&&state.catalog.length&&!state.catalog.some(m=>m.id===asset)){window.history.replaceState(null,"",routeFor("watchlist"));renderRoute();return;}
   if (view === "asset") {
     updateCandleSubscription(assetView === "overview" ? asset : null, assetView === "overview" ? interval : null);

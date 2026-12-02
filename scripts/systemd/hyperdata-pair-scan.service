@@ -1,0 +1,34 @@
+[Unit]
+Description=Hyperdata on-demand pair research worker
+Requires=postgresql@16-hyperdata.service
+After=postgresql@16-hyperdata.service network-online.target
+RequiresMountsFor=/srv/hyperdata
+StartLimitIntervalSec=0
+[Service]
+User=hyperdata-scan
+Group=hyperdata-db
+WorkingDirectory=/opt/hyperdata-runtime/current
+Environment=PGHOST=/run/postgresql-hyperdata PGPORT=5545 PGDATABASE=hyperdata_core PGUSER=hyperdata-scan
+Environment=OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/hyperdata-scan-venv/bin/python runtime/pair_scan_worker.py
+Restart=always
+RestartSec=15
+TimeoutStopSec=45
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=1536M
+TasksMax=48
+Nice=10
+CPUWeight=20
+IOWeight=20
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target

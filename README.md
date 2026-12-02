@@ -34,6 +34,30 @@ Saved pairs retain observed marks separately from the rolling eight-day all-asse
 
 The feed normally updates about once per second. Exchange outages and provider/iPhone conditions prevent a hard real-time guarantee. See [price alert operations](docs/price-alerts.md) for semantics, deployment, verification, backups, and recovery.
 
+## Pair research scans
+
+`#/pair-scan` runs private, on-demand all-active-TradFi studies (or explicit subsets). The default 180-day hourly study screens every unordered pair in both regression directions, ranks on the first 60%, selects one of six declared strategy templates on the next 20%, and freezes up to 15 diversified candidates before inspecting the final 20%. Formation correlation clusters use complete linkage at a 0.8 minimum within-cluster correlation, with three candidates per cluster pair and at most two uses of an asset. Cross-venue copies, known daily-reset products, and pre-IPO contracts are distinguished. Sector/underlying mappings remain conservative and incomplete.
+
+The engine calculates asymmetric beta/correlation/capture, rolling beta drift, gross residual tail risk, log-price Engle–Granger tests with I(1) checks, full-family Benjamini–Yekutieli adjusted formation p-values, actual fixed-unit next-hour-close strategy P&L, assumed fees/slippage, available funding, doubled-cost stress, chronological walk-forward robustness, and descriptive daily block-bootstrap intervals. Only completed candles with trades enter returns; gaps are never filled. Current books/volume and snapshot entry quantities are separate from historical evidence. News, corporate actions, historical L2 execution, exact oracle prices, liquidation and collateral constraints require further review. Passing the declared research gates is not verified future profitability; no qualifying candidates is a normal outcome. Template returns and repeated scans are explicitly exploratory, not covered by the formation cointegration correction.
+
+`hyperdata-pair-scan.service` uses a dedicated peer-authenticated PostgreSQL role and has no account, trading, notification or provider credentials. It opens no listening port, spends at most 300 configured Hyperliquid weight/minute, uses one BLAS thread, low CPU/IO scheduling priority and a 1.5 GiB memory ceiling. Cold history can take an hour or more. Fetches are per asset, never per pair. A durable lease, periodic heartbeat, immutable per-run inputs and hashes allow restart recovery; explicit cancellation is fenced. A scan stops before fetching if the data volume has less than 3 GiB free. Hourly cache retention is 400 days; saved research evidence is retained. Existing encrypted database backups include the scan tables.
+
+Funding records preserve exchange event timestamps. Settlements within 60 seconds after an hour are mapped to their nominal hour, using hourly trade close as an estimated oracle basis. The hourly execution-versus-settlement ordering is approximate; missing funding while a simulated position is open prevents confirmation. Reports expose candle/evidence manifests and source/coverage limits. BETA opens the study range; PREPARE PAIR changes only the unsubmitted monitor selection.
+
+Operator/assistant commands use the same mTLS owner API as the application, without JWT secrets or direct account access:
+
+```sh
+bash scripts/pair-scan.sh start                         # all active, 180 days
+bash scripts/pair-scan.sh start --days 90 --assets xyz:NVDA xyz:XYZ100
+bash scripts/pair-scan.sh status                        # latest run, or append UUID
+bash scripts/pair-scan.sh report RUN_UUID               # frozen candidates + manifest
+bash scripts/pair-scan.sh report RUN_UUID --all         # every pair
+bash scripts/pair-scan.sh cancel RUN_UUID
+OPENBLAS_NUM_THREADS=1 /opt/hyperdata-scan-venv/bin/python -m unittest discover -s test -p pair_scan_test.py
+```
+
+An active run is returned by duplicate starts; inspect its saved configuration before assuming a different configuration was queued. Installation uses `scripts/install-pair-scan.sh`, core migration 032, pinned dependencies in `runtime/pair-scan-lock.txt`, and the regular runtime release symlink. Deploys restart this worker safely and resume saved input snapshots. Scans do not place orders, schedule recurring work, send notifications or call 0xArchive/Yahoo/Supabase.
+
 ## Paper trading
 
 The Paper tab is a personal, ledger-backed Hyperliquid perpetual simulator. Each account starts with the capital selected when it is created and resets to that same amount. Immediate orders use visible public book depth; resting fills use conservative public-trade queue replay. The server processor handles mark revaluation, hourly funding, and cross/isolated liquidation without requiring an open browser.

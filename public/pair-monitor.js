@@ -668,5 +668,9 @@ export function createPairMonitor(
     settingsChanged() {
       pnl.settingsChanged();
     },
+    prepareComparison() {
+      choose(null, false);
+      pnl.settingsChanged();
+    },
   };
 }

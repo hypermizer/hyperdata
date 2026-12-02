@@ -15,7 +15,7 @@ temporary.chmod(0o600)
 temporary.replace(target)
 PY
 sudo -u postgres /usr/lib/postgresql/16/bin/psql -X -h /run/postgresql-hyperdata -p5545 -d hyperdata -vON_ERROR_STOP=1 < runtime/migrations/003_ntfy_only.sql
-if sudo test -s /etc/hyperdata/core.env; then bash scripts/apply-core-migrations.sh; bash scripts/install-rsi.sh; fi
+if sudo test -s /etc/hyperdata/core.env; then bash scripts/apply-core-migrations.sh; bash scripts/install-rsi.sh; bash scripts/install-pair-scan.sh; fi
 release="$(git rev-parse --short HEAD)-$(date -u +%Y%m%dT%H%M%S)"
 release_path="/opt/hyperdata-runtime/releases/$release"
 sudo install -d -m 0755 "$release_path" /opt/hyperdata-runtime/cache
@@ -75,3 +75,7 @@ if sudo test -s /etc/hyperdata/rsi.env; then
  sudo systemctl restart hyperdata-rsi
 fi
 printf 'Deployed Hyperdata runtime release %s\n' "$release"
+if sudo test -s /etc/hyperdata/core.env; then
+ sudo systemctl enable hyperdata-pair-scan
+ sudo systemctl restart hyperdata-pair-scan
+fi

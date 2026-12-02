@@ -15,6 +15,19 @@ const token = await signLocalToken(secret, {
   sub: owner,
   email,
 });
+Deno.test("pair scans enqueue, deduplicate, filter, cancel and protect raw evidence through REST",async()=>{
+  for(const asset of ["xyz:SCAN_A","xyz:SCAN_B"]){const r=await call("mark_history_assets",service,"POST",{asset,dex:"xyz",active:true});assertEquals(r.status,201);await r.body?.cancel();}
+  let r=await call("rpc/start_pair_scan",token,"POST",{p_config:{assets:["xyz:SCAN_A","xyz:SCAN_B"],days:90}});assertEquals(r.status,200);const id=await r.json();
+  r=await call("rpc/start_pair_scan",token,"POST",{p_config:{}});assertEquals(await r.json(),id);
+  r=await call("pair_scan_runs?id=eq."+id,token);const runs=await r.json();assertEquals(runs.length,1);assertEquals(runs[0].config.days,90);
+  const stranger=await signLocalToken(secret,{role:"authenticated",sub:"00000000-0000-0000-0000-000000000778",email:"stranger@example.com"});
+  r=await call("pair_scan_runs",stranger);assertEquals(await r.json(),[]);
+  r=await call("pair_scan_candles",token);assertEquals(r.status,403);await r.body?.cancel();
+  r=await call("pair_scan_runs?id=eq."+id,token,"PATCH",{state:"completed"});assertEquals(r.status,403);await r.body?.cancel();
+  r=await call("pair_scan_results?metrics-%3E%3Efrozen_rank=not.is.null&order=score.desc.nullslast",token);assertEquals(r.status,200);assertEquals(await r.json(),[]);
+  r=await call("rpc/cancel_pair_scan",token,"POST",{p_run:id});assertEquals(await r.json(),true);
+  r=await call("pair_scan_runs?id=eq."+id,token);assertEquals((await r.json())[0].state,"cancelled");
+});
 async function call(
   path: string,
   identity: string,
