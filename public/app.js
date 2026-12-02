@@ -16,7 +16,7 @@ import {
 } from "./lib/hyperliquid.js?v=20261123-tradfi1";
 import { getAssetMarketCatalog } from "./lib/market-catalog.js?v=20261123-tradfi1";
 import { createChartGrid } from "./charts.js?v=20261130-remove-maps1";
-import { createBetaView } from "./beta.js?v=20261202-beta1";
+import { createBetaView } from "./beta.js?v=20261202-beta2";
 import { createPairView } from "./pair.js?v=20261123-tradfi1";
 import { createMartingaleView } from "./martingale.js?v=20261123-tradfi1";
 import { createRsiView } from "./rsi.js?v=20261123-tradfi1";

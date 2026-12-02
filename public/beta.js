@@ -58,7 +58,7 @@ export function createBetaView({ client, getCatalog }) {
  <p id="beta-chart-note" class="hint"></p><p id="beta-legend" class="beta-legend"></p><p id="beta-readout" class="hint beta-readout"></p>
  <div id="beta-prices" role="tabpanel" aria-labelledby="beta-prices-tab" class="beta-price-chart"></div><div id="beta-scatter" role="tabpanel" aria-labelledby="beta-scatter-tab" class="beta-scatter" hidden></div>
  <div class="beta-table-scroll"><table class="market-table beta-table"><thead><tr><th>REFERENCE B</th><th>PERIODS</th><th>BETA</th><th>CORRELATION</th><th>R²</th><th>CAPTURE %</th><th>AVG A RETURN</th><th>AVG B RETURN</th></tr></thead><tbody id="beta-rows"></tbody></table></div></div>
- <details class="beta-method"><summary>METHOD & DATA COVERAGE</summary><p>A is regressed on B using simple percentage changes between consecutive, matching completed candle closes. Upside uses B &gt; 0; downside uses B &lt; 0. Flat B periods appear only in the overall fit. Beta = covariance(A, B) / variance(B), with a separate fitted intercept in each subset. Correlation measures how closely returns move together; beta measures sensitivity. A higher beta does not necessarily mean higher correlation.</p><p>Capture is 100 × the geometric mean return of A / the geometric mean return of B within the same up/down subset. These per-candle capture ratios are not annualized. Negative downside capture means A gained geometrically while B fell. Overall capture is omitted. Regression and capture need at least 10 observations per subset; fewer than 30 are labeled limited. Zero benchmark variance makes beta undefined; zero variance in either series makes correlation undefined. These are descriptive estimates, with no claim of statistical significance or future performance.</p><p>Source: free Hyperliquid perpetual trade candles, including overnight/weekend trading. These are perp-price returns, not underlying-stock total returns or mark-price history. Only completed candles with trades are used. Missing candles are not carried forward; returns spanning a gap are excluded. Custom candles require every constituent source candle. The exchange retains only about 5,000 recent source candles; older or newly listed markets may have partial coverage. The actual shared date range is shown. Larger candles may be needed for older dates. Leverage, funding, fees and dividends are excluded.</p><p>Both price lines start at 100 at the first shared close. Chart zoom changes the display only; use ANALYZE VISIBLE RANGE to recalculate. THROUGH NOW refreshes completed-candle history approximately every minute while this tab is visible. No 0xArchive requests are made.</p></details>`;
+ <details class="beta-method"><summary>METHOD & DATA COVERAGE</summary><p>A is regressed on B using simple percentage changes between consecutive, matching completed candle closes. Upside uses B &gt; 0; downside uses B &lt; 0. Flat B periods appear only in the overall fit. Beta = covariance(A, B) / variance(B), with a separate fitted intercept in each subset. Correlation measures how closely returns move together; beta measures sensitivity. A higher beta does not necessarily mean higher correlation.</p><p>Capture is 100 × the geometric mean return of A / the geometric mean return of B within the same up/down subset. These per-candle capture ratios are not annualized. Negative downside capture means A gained geometrically while B fell. Overall capture is omitted. Regression and capture need at least 10 observations per subset; fewer than 30 are labeled limited. Zero benchmark variance makes beta undefined; zero variance in either series makes correlation undefined. These are descriptive estimates, with no claim of statistical significance or future performance.</p><p>Source: free Hyperliquid perpetual trade candles, including overnight/weekend trading. These are perp-price returns, not underlying-stock total returns or mark-price history. Only completed candles with trades are used. Missing candles are not carried forward; returns spanning a gap are excluded. Custom candles require every constituent source candle and use fixed UTC boundaries; calendar months retain their actual month boundaries. The exchange retains only about 5,000 recent source candles; older or newly listed markets may have partial coverage. The actual shared date range is shown. Larger candles may be needed for older dates. Leverage, funding, fees and dividends are excluded.</p><p>Both price lines start at 100 at the first shared close. Chart zoom changes the display only; use ANALYZE VISIBLE RANGE to recalculate. THROUGH NOW refreshes completed-candle history approximately every minute while this tab is visible. No 0xArchive requests are made.</p></details>`;
   const $ = (id) => document.getElementById("beta-" + id),
     pickers = [
       new AssetPicker($("picker-a"), { details: "venue" }),
@@ -118,6 +118,7 @@ export function createBetaView({ client, getCatalog }) {
       charts.clear();
       $("results").hidden = true;
       $("coverage").textContent = "";
+      $("status").dataset.error = "false";
       $("status").textContent = "Inputs changed. Select ANALYZE.";
     }
   }
@@ -186,6 +187,14 @@ export function createBetaView({ client, getCatalog }) {
     pickers.forEach((p) => p.setDisabled(!initialized || !catalog?.length));
     $("run").disabled = !valid || loading;
     $("swap").disabled = !valid;
+    if (
+      inputsValid && initialized && pickers[0].value &&
+      pickers[0].value === pickers[1].value
+    ) {
+      $("status").dataset.error = "true";
+      $("status").textContent =
+        "Choose two different assets. B is the reference asset.";
+    }
     return valid;
   }
   async function restore() {
@@ -306,6 +315,7 @@ export function createBetaView({ client, getCatalog }) {
             : request.value)
         : ""
     }`;
+    $("status").dataset.error = "false";
     const truncated =
       first.time - request.start > (request.step ?? 32 * 86400000) ||
       request.end - last.time > (request.step ?? 32 * 86400000);
@@ -364,11 +374,13 @@ export function createBetaView({ client, getCatalog }) {
     try {
       request = betaRequest(prefs);
     } catch (e) {
+      $("status").dataset.error = "true";
       $("status").textContent = e.message;
       return;
     }
     loading = true;
     catalogReady();
+    $("status").dataset.error = "false";
     $("status").textContent = "LOADING MATCHED COMPLETED CANDLES…";
     try {
       const a = await pacedFetch(prefs.assetA, request, signal),
@@ -394,6 +406,7 @@ export function createBetaView({ client, getCatalog }) {
     } catch (e) {
       if (token !== generation || signal.aborted) return;
       lastLoad = Date.now();
+      $("status").dataset.error = "true";
       $("status").textContent = e.message ??
         "History unavailable; retry shortly.";
       if (result) {
@@ -426,6 +439,7 @@ export function createBetaView({ client, getCatalog }) {
       needsRun = true;
       charts.clear();
       $("results").hidden = true;
+      $("status").dataset.error = "true";
       $("status").textContent =
         "Choose valid UTC dates (start before end, no future dates) and a whole-number candle size of 1–43,200 minutes.";
       catalogReady();
@@ -459,6 +473,7 @@ export function createBetaView({ client, getCatalog }) {
         charts.clear();
         $("results").hidden = true;
         needsRun = true;
+        $("status").dataset.error = "false";
         $("status").textContent = "Choose two different active assets.";
       }
       catalogReady();
@@ -478,6 +493,7 @@ export function createBetaView({ client, getCatalog }) {
         range: null,
       });
       controls();
+      read();
     })
   );
   $("run").addEventListener("click", () => void analyze());
