@@ -309,6 +309,8 @@ def analysis():
                     markets=market_registry(db);catalog_at=time.monotonic()
                 with db.transaction():
                     run=db.execute("select * from screener_runs where state='running' order by id limit 1").fetchone()
+                    if run and run['done']+run['failed']>=run['target']:
+                        db.execute("update screener_runs set state=case when failed>0 then 'completed_with_errors' else 'completed' end,finished_at=now() where id=%s",(run['id'],));run=None
                     last=db.execute('select * from screener_runs order by id desc limit 1').fetchone()
                     due=datetime.now(timezone.utc).replace(hour=3,minute=0,second=0,microsecond=0)
                     if (not last or (datetime.now(timezone.utc)>=due and last['started_at']<due)) and getstate(db,'leaderboard'):

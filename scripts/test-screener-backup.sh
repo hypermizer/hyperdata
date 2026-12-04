@@ -36,4 +36,23 @@ with connect() as db:
   assert w['last_enriched_at'] is None and w['refresh_requested_at'] is not None
   assert db.execute('select count(*) as n from screener_ledger').fetchone()['n']==1
 print('Screener raw/core backup restore, epoch mismatch, quarantine and rebuild queue: PASS')
+
+# A completed daily budget must close even when a separate manual request is pending.
+import screener_worker as worker
+from unittest.mock import patch
+with connect() as db:
+ with db.transaction():
+  run=db.execute("insert into screener_runs(target,done) values(1,1) returning id").fetchone()['id']
+worker.STOP.clear();calls=[]
+def manual(db,wallet,markets):
+ calls.append(wallet['address']);worker.STOP.set();return {'verified':False,'hip3_realized_pnl':0}
+with patch.object(worker,'market_registry',return_value={}),patch.object(worker,'enrich',side_effect=manual):
+ worker.analysis()
+with connect() as db:
+ with db.transaction():
+  row=db.execute('select state,done from screener_runs where id=%s',(run,)).fetchone()
+  assert row['state']=='completed' and row['done']==1
+assert len(calls)==1
+print('Daily scan budget closes independently of manual refresh queue: PASS')
+
 PY
