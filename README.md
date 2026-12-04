@@ -58,6 +58,12 @@ OPENBLAS_NUM_THREADS=1 /opt/hyperdata-scan-venv/bin/python -m unittest discover 
 
 An active run is returned by duplicate starts; inspect its saved configuration before assuming a different configuration was queued. Installation uses `scripts/install-pair-scan.sh`, core migration 032, pinned dependencies in `runtime/pair-scan-lock.txt`, and the regular runtime release symlink. Deploys restart this worker safely and resume saved input snapshots. Scans do not place orders, schedule recurring work, send notifications or call 0xArchive/Yahoo/Supabase.
 
+## Wallet screener
+
+`#/screener` ranks public Hyperliquid wallets by all-time P&L relative to peak net external deposits and gross deposits. Continuous HIP-3 trade discovery supplements the canonical leaderboard; bounded daily analysis starts at 03:00 UTC. TradFi and all-market presets, quality filters, wallet accounting details, sampled P&L charts and CSV/JSON exports remain private. Unknown flows, missing valuations, vault activity and reconciliation failures stay flagged. No orders or notifications are submitted. See [screener accounting, coverage and operations](docs/screener.md).
+
+A shared read-only Unix-socket gate now schedules automated Hyperliquid REST requests across collectors, reserving priority for alerts/account monitoring and bounding new research traffic. The screener has its own restricted database identity and resource ceilings.
+
 ## Paper trading
 
 The Paper tab is a personal, ledger-backed Hyperliquid perpetual simulator. Each account starts with the capital selected when it is created and resets to that same amount. Immediate orders use visible public book depth; resting fills use conservative public-trade queue replay. The server processor handles mark revaluation, hourly funding, and cross/isolated liquidation without requiring an open browser.

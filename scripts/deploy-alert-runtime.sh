@@ -15,7 +15,7 @@ temporary.chmod(0o600)
 temporary.replace(target)
 PY
 sudo -u postgres /usr/lib/postgresql/16/bin/psql -X -h /run/postgresql-hyperdata -p5545 -d hyperdata -vON_ERROR_STOP=1 < runtime/migrations/003_ntfy_only.sql
-if sudo test -s /etc/hyperdata/core.env; then bash scripts/apply-core-migrations.sh; bash scripts/install-rsi.sh; bash scripts/install-pair-scan.sh; fi
+if sudo test -s /etc/hyperdata/core.env; then bash scripts/apply-core-migrations.sh; bash scripts/install-rsi.sh; bash scripts/install-pair-scan.sh; bash scripts/install-screener.sh; fi
 release="$(git rev-parse --short HEAD)-$(date -u +%Y%m%dT%H%M%S)"
 release_path="/opt/hyperdata-runtime/releases/$release"
 sudo install -d -m 0755 "$release_path" /opt/hyperdata-runtime/cache
@@ -41,6 +41,8 @@ if sudo test -s /etc/hyperdata/core.env; then
  sudo install -m 0644 scripts/systemd/hyperdata-pairs.service scripts/systemd/hyperdata-data.service scripts/systemd/hyperdata-market-history.service scripts/systemd/hyperdata-archive-marks.service scripts/systemd/hyperdata-core@.service scripts/systemd/hyperdata-core-maintenance.{service,timer} scripts/systemd/hyperdata-analytics.{service,timer} /etc/systemd/system/
 fi
 sudo systemctl daemon-reload
+sudo systemctl enable hyperdata-hl-budget
+sudo systemctl restart hyperdata-hl-budget
 if sudo test -s /etc/hyperdata/owner-backend.env; then
  sudo install -m 0644 scripts/systemd/hyperdata-owner.service /etc/systemd/system/
  sudo systemctl daemon-reload
@@ -79,3 +81,6 @@ if sudo test -s /etc/hyperdata/core.env; then
  sudo systemctl enable hyperdata-pair-scan
  sudo systemctl restart hyperdata-pair-scan
 fi
+
+sudo systemctl enable --now hyperdata-screener@discover hyperdata-screener@analyze
+sudo systemctl restart hyperdata-screener@discover hyperdata-screener@analyze

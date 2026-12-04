@@ -1,3 +1,4 @@
+import "./hl-budget-fetch.js";
 import { AlertStore } from "./store.ts";
 import {
   parseMarkFrame,

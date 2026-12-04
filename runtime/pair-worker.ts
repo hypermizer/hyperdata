@@ -1,3 +1,4 @@
+import "./hl-budget-fetch.js";
 import { createServiceClient } from "../supabase/functions/_shared/database.ts";
 import { sendNtfy } from "../supabase/functions/deliver-alerts/ntfy.ts";
 import {

@@ -1,3 +1,4 @@
+import "./hl-budget-fetch.js";
 import { rsiYahooRefreshDue } from "./rsi-scheduling.js";
 import { createServiceClient } from "../supabase/functions/_shared/database.ts";
 import { fetchAllMarkets } from "../public/lib/hyperliquid.js";

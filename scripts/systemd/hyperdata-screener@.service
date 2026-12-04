@@ -1,0 +1,35 @@
+[Unit]
+Description=Hyperdata private wallet screener %i
+Requires=postgresql@16-hyperdata.service hyperdata-hl-budget.service
+After=postgresql@16-hyperdata.service hyperdata-hl-budget.service network-online.target
+RequiresMountsFor=/srv/hyperdata
+StartLimitIntervalSec=0
+[Service]
+User=hyperdata-screener
+Group=hyperdata-db
+SupplementaryGroups=hyperdata-hl
+WorkingDirectory=/opt/hyperdata-runtime/current
+Environment=PGHOST=/run/postgresql-hyperdata PGPORT=5545 PGDATABASE=hyperdata_core PGUSER=hyperdata-screener PYTHONDONTWRITEBYTECODE=1 SCREENER_DAILY_WALLETS=1000
+ExecStart=/opt/hyperdata-scan-venv/bin/python runtime/screener_worker.py %i
+Restart=always
+RestartSec=15
+TimeoutStopSec=200
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=512M
+CPUQuota=75%
+CPUWeight=20
+IOWeight=20
+Nice=10
+TasksMax=32
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target

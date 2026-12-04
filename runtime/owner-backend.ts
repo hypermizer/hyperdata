@@ -1,3 +1,4 @@
+import "./hl-budget-fetch.js";
 import {
   localDataFetch,
   signLocalToken,
@@ -13,6 +14,10 @@ const tables = new Set([
   "pair_trades",
   "pair_view_preferences",
   "beta_view_preferences",
+  "screener_preferences",
+  "screener_metrics",
+  "screener_runs",
+  "screener_state",
   "pair_scan_runs",
   "pair_scan_results",
   "martingale_view_preferences",
@@ -40,6 +45,10 @@ const tables = new Set([
   "hyperliquid_account_positions",
 ]);
 const rpcs = new Set([
+  "screener_results",
+  "screener_wallet_detail",
+  "screener_status",
+  "request_screener_wallet",
   "start_pair_scan",
   "cancel_pair_scan",
   "paper_fee_volume",

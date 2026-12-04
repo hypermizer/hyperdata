@@ -1,0 +1,3 @@
+# Reuse the installed pinned public-research environment; add the collector transport.
+-r pair-scan-lock.txt
+websockets==17.4

@@ -109,3 +109,7 @@ The separate host PostgreSQL export service `/usr/local/sbin/us-server-postgres-
 
 
 The market-wide liquidation map was removed at the owner’s request on November 30, 2026. Its UI, API handlers, collector and cached snapshots are retired. `scripts/retire-liquidation-map.sh` runs during deployment, masks the old service, applies alert-database migration `004_remove_liquidation_map.sql`, and removes its dedicated role, peer entry, OS account and configuration. The shared 0xArchive key remains available to historical mark recovery. Historical migration `002_liquidations.sql` is retained only for migration audit. Ordinary pair risk metrics and paper-trading liquidation accounting continue to use their own Hyperliquid/account data.
+
+## Public screener evidence backups
+
+SCREENER results and settings remain in 15-minute core snapshots. Its growing public ledger/fill index and consistency marker use a separate daily `screener-evidence-YYYYMMDD.dump`, copied to both existing encrypted backup destinations. Core dumps retain these table schemas. After core recovery, restore the evidence with `scripts/restore-screener-evidence.sh` before starting screener workers. Epoch mismatch automatically withholds verified rankings and rebuilds histories. See [screener recovery](screener.md#evidence-recovery). Other application tables retain their existing backup cadence.

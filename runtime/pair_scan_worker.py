@@ -18,6 +18,7 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 import requests
+from hl_budget import request as budget_request
 
 from pair_scan_engine import HOUR, DAY, VERSION, clean, confirm, digest, parse_candles, parse_funding, screen
 
@@ -89,7 +90,13 @@ class Job:
             self.wait(max(0, self.next_request - time.monotonic()))
             self.check()
             try:
-                response = self.session.post("https://api.hyperliquid.xyz/info", json=payload, timeout=(5, 25))
+                if os.getenv("HYPERDATA_HL_SOCKET"):
+                    status, data = budget_request(payload, path=os.environ["HYPERDATA_HL_SOCKET"])
+                    response = requests.Response()
+                    response.status_code = status
+                    response._content = json.dumps(data).encode()
+                else:
+                    response = self.session.post("https://api.hyperliquid.xyz/info", json=payload, timeout=(5, 25))
                 if response.status_code == 429:
                     try:
                         delay = min(600, max(60, float(response.headers.get("Retry-After", "60"))))

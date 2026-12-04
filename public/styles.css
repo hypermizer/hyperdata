@@ -1057,3 +1057,19 @@ main.rsi-open { max-width:1080px; }
 #scan-status{color:#a8afb7}#scan-status[data-error="true"]{color:#ff4d5d}
 #pair-scan-tab{white-space:nowrap}
 #pair-scan-view .beta-metrics strong{font-size:24px}
+
+/* Public wallet research inside the private owner application. */
+.screener-table { min-width: 1300px; }
+.screener-table th button { border: 0; padding: 0; background: transparent; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+.screener-table td { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.screener-table td:first-child small { display: block; font-size: 10px; margin-top: 4px; }
+.screener-address { border: 0; background: none; padding: 0; color: var(--accent, #6ddeb1); cursor: pointer; font-family: monospace; }
+.screener-checks { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 12px 0; }
+.screener-checks label { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+#screener-wallet-form input { width: min(100%, 400px); font-family: monospace; }
+#screener-detail { margin-top: 28px; }
+#screener-detail-title { overflow-wrap: anywhere; font-size: 15px; }
+#screener-evidence { max-height: 500px; overflow: auto; font-size: 11px; }
+#screener-chart { margin: 14px 0; }
+#screener-detail-links { gap: 18px; }
+@media(max-width: 600px) { #screener-wallet-form label { min-width: 0; width: 100%; } #screener-health strong { font-size: 20px; } }

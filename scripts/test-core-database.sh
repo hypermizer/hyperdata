@@ -52,3 +52,5 @@ SQL
  for attempt in {1..100}; do [[ ! -S "$TEST_CORE_SOCKET" ]] || break; sleep 0.1; done
  deno test --frozen --config supabase/functions/deno.json --allow-env --allow-net="unix:$TEST_CORE_SOCKET" --allow-read="$TEST_CORE_SOCKET" --allow-write="$TEST_CORE_SOCKET" runtime/core/tests/rest-integration.ts
 fi
+
+if [[ -x /opt/hyperdata-scan-venv/bin/python ]]; then bash scripts/test-screener-backup.sh; fi

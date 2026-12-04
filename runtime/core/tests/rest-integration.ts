@@ -266,3 +266,18 @@ Deno.test('BETA settings preserve custom UTC ranges, candle sizes and chart view
  r=await call('beta_view_preferences',stranger,'POST',{user_id:owner,settings});assertEquals(r.status,403);await r.body?.cancel();
  r=await call('beta_view_preferences?user_id=eq.'+owner,token,'PATCH',{settings:{...settings,chart:'prices'}});assertEquals(r.status,200);assertEquals((await r.json())[0].settings.chart,'prices');
 });
+
+Deno.test("SCREENER private queue, preferences, exports and evidence access through REST", async()=>{
+ let r=await call('rpc/screener_status',token,'POST',{});assertEquals(r.status,200);assertEquals((await r.json()).discovered,0);
+ const address='0xabababababababababababababababababababab';
+ r=await call('rpc/request_screener_wallet',token,'POST',{p_address:address.toUpperCase().replace('0X','0x')});assertEquals(r.status,200);assertEquals(await r.json(),address);
+ r=await call('rpc/screener_wallet_detail',token,'POST',{p_address:address});assertEquals(r.status,200);const d=await r.json();assertEquals(d.wallet.address,address);assertEquals(d.metrics,null);assertEquals(d.ledger,[]);
+ r=await call('rpc/screener_results',token,'POST',{p_filters:{preset:'all',min_pnl:-1000000000000,min_trades:0,min_rogd:-1000000},p_sort:'ropc',p_page:0});assertEquals(r.status,200);assertEquals((await r.json()).rows,[]);
+ r=await call('screener_preferences',token,'POST',{user_id:owner,settings:{filters:{preset:'all'},sort:'pnl_all'}});assertEquals(r.status,201);await r.body?.cancel();
+ r=await call('screener_preferences',token);assertEquals((await r.json())[0].settings.sort,'pnl_all');
+ for(const table of ['screener_ledger','screener_wallets','screener_fills']){r=await call(table,token);assertEquals(r.status,403);await r.body?.cancel();}
+ r=await call('screener_metrics',token,'POST',{address,pnl_all:1000000,detail:{}});assertEquals(r.status,403);await r.body?.cancel();
+ const stranger=await signLocalToken(secret,{role:'authenticated',sub:'00000000-0000-0000-0000-000000000778',email:'stranger@example.com'});
+ r=await call('rpc/screener_status',stranger,'POST',{});assertEquals(r.status,400);await r.body?.cancel();
+ r=await call('screener_preferences',stranger);assertEquals(await r.json(),[]);
+});

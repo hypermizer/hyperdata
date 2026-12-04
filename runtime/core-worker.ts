@@ -1,3 +1,4 @@
+import "./hl-budget-fetch.js";
 import { serveProcessPaper } from "../supabase/functions/process-paper/index.ts";
 import { serveAccountSync } from "../supabase/functions/sync-hyperliquid-account/index.ts";
 

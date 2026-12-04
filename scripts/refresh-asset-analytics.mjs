@@ -1,3 +1,4 @@
+import "../runtime/hl-budget-fetch.js";
 import { fetchAverageDailyVolume, fetchAllMarkets, fetchPriceHistory } from "../public/lib/hyperliquid.js";
 import { earliestIsoTimestamp } from "../public/lib/asset-analytics.js";
 import { analyticsCacheUrl, analyticsShardAssets, createAnalyticsRequestGate } from "./lib/asset-analytics-refresh.js";

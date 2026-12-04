@@ -12,7 +12,7 @@ EnvironmentFile=/etc/hyperdata/core.env
 Environment=DENO_DIR=/opt/hyperdata-runtime/cache
 RuntimeDirectory=hyperdata-owner
 RuntimeDirectoryMode=0750
-ExecStart=/usr/local/bin/deno run --cached-only --frozen --config supabase/functions/deno.json --allow-env --allow-net=unix:/run/hyperdata-owner/backend.sock,unix:/run/hyperdata-data/rest.sock,api.hyperliquid.xyz:443,query1.finance.yahoo.com:443,query2.finance.yahoo.com:443,en.wikipedia.org:443,www.bing.com:443,news.google.com:443 --allow-read=/opt/hyperdata-runtime,/run/hyperdata-owner,/run/hyperdata-data --allow-write=/run/hyperdata-owner,/run/hyperdata-data runtime/owner-backend.ts
+ExecStart=/usr/local/bin/deno run --cached-only --frozen --config supabase/functions/deno.json --allow-env --allow-net=unix:/run/hyperdata-owner/backend.sock,unix:/run/hyperdata-data/rest.sock,api.hyperliquid.xyz:443,query1.finance.yahoo.com:443,query2.finance.yahoo.com:443,en.wikipedia.org:443,www.bing.com:443,news.google.com:443,unix:/run/hyperdata-hl/budget.sock --allow-read=/opt/hyperdata-runtime,/run/hyperdata-owner,/run/hyperdata-data,/run/hyperdata-hl --allow-write=/run/hyperdata-owner,/run/hyperdata-data,/run/hyperdata-hl runtime/owner-backend.ts
 ExecStartPost=/bin/sh -c 'for attempt in 1 2 3 4 5 6 7 8 9 10; do test -S /run/hyperdata-owner/backend.sock && exit 0; sleep 0.5; done; exit 1'
 Restart=always
 RestartSec=3

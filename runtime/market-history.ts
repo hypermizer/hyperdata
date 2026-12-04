@@ -1,3 +1,4 @@
+import "./hl-budget-fetch.js";
 import { isTradFiMarket } from "../public/lib/asset-universe.js";
 import { historyDatabaseOperation } from "./history-database.ts";
 import { createServiceClient } from "../supabase/functions/_shared/database.ts";

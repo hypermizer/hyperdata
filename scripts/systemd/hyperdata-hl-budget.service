@@ -1,0 +1,29 @@
+[Unit]
+Description=Hyperdata shared read-only Hyperliquid REST budget
+After=network-online.target
+Wants=network-online.target
+[Service]
+User=hyperdata-hl
+Group=hyperdata-hl
+RuntimeDirectory=hyperdata-hl
+RuntimeDirectoryMode=0750
+Environment=HYPERDATA_HL_SOURCE_IP=10.140.10.12
+WorkingDirectory=/opt/hyperdata-runtime/current
+ExecStart=/opt/hyperdata-scan-venv/bin/python runtime/hl_budget.py
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=256M
+TasksMax=64
+LimitCORE=0
+[Install]
+WantedBy=multi-user.target
