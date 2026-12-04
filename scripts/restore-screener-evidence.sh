@@ -2,8 +2,8 @@
 # Run after restoring a core backup, before starting the screener workers.
 set -euo pipefail
 if [[ $# != 1 ]]; then printf 'Usage: sudo bash scripts/restore-screener-evidence.sh /path/to/screener-evidence-YYYYMMDD.dump\n' >&2; exit 2; fi
-if systemctl is-active --quiet hyperdata-screener@analyze || systemctl is-active --quiet hyperdata-screener@discover; then
- printf 'Stop both screener workers before restoring public research evidence.\n' >&2; exit 1
+if systemctl is-active --quiet hyperdata-screener@analyze || systemctl is-active --quiet hyperdata-screener@discover || systemctl is-active --quiet hyperdata-screener@screen; then
+ printf 'Stop all screener workers before restoring public research evidence.\n' >&2; exit 1
 fi
 pg_bin=/usr/lib/postgresql/16/bin
 "$pg_bin/pg_restore" --list "$1" >/dev/null

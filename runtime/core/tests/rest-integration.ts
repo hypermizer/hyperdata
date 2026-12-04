@@ -293,3 +293,15 @@ Deno.test("TradFi screener period filters, evidence and preferences are owner-on
  r=await call('rpc/screener_tradfi_results',stranger,'POST',{});assertEquals(r.status,400);await r.body?.cancel();
  r=await call('rpc/screener_tradfi_detail',stranger,'POST',{p_address:'0xabababababababababababababababababababab'});assertEquals(r.status,400);await r.body?.cancel();
 });
+
+Deno.test("Screening stages and selected-period priority stay private",async()=>{
+ let r=await call('rpc/screener_pipeline_status',token,'POST',{p_days:90});assertEquals(r.status,200);const s=await r.json();assertEquals(s.screened,0);assertEquals(s.screens_hour,0);
+ r=await call('rpc/screener_first_pass',token,'POST',{p_days:90,p_page:0});assertEquals(r.status,200);assertEquals((await r.json()).rows,[]);
+ r=await call('rpc/set_screener_period',token,'POST',{p_days:30});assertEquals(r.status,204);await r.body?.cancel();
+ r=await call('screener_state?key=eq.selected_period',token);assertEquals((await r.json())[0].value.days,30);
+ r=await call('rpc/set_screener_period',token,'POST',{p_days:90});assertEquals(r.status,204);await r.body?.cancel();
+ for(const table of ['screener_screenings','screener_funding_coverage','screener_stage_events']){r=await call(table,token);assertEquals(r.status,403);await r.body?.cancel();}
+ const stranger=await signLocalToken(secret,{role:'authenticated',sub:'00000000-0000-0000-0000-000000000778',email:'stranger@example.com'});
+ for(const fn of ['screener_pipeline_status','screener_first_pass']){r=await call('rpc/'+fn,stranger,'POST',{});assertEquals(r.status,400);await r.body?.cancel();}
+ r=await call('rpc/set_screener_period',stranger,'POST',{p_days:180});assertEquals(r.status,400);await r.body?.cancel();
+});

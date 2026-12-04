@@ -61,4 +61,38 @@ with connect() as db:
 assert len(calls)==1
 print('Daily scan budget closes independently of manual refresh queue: PASS')
 
+
+# New first-pass evidence/cursors reuse real persisted rows without forging an audit.
+import time
+from screener_worker import screen_job,adopt_screen_sample,funding_backfill
+worker.STOP.clear();address='0x7777777777777777777777777777777777777777';now=int(time.time()*1000)
+markets={'xyz:NVDA':{'tradfi':True,'collateral_token':0}}
+fills=[{'time':now-(i+1)*86400000,'coin':'xyz:NVDA','tid':i,'oid':i,'hash':str(i),'side':'A','startPosition':'1','sz':'1','px':'100','closedPnl':'10','fee':'1','feeToken':'USDC'} for i in range(4)]
+with connect() as db:
+ with db.transaction():
+  wallet=db.execute('insert into screener_wallets(address) values(%s) returning *',(address,)).fetchone()
+  run_id=db.execute("insert into screener_screen_runs(days,target) values(90,1) returning id").fetchone()['id']
+with patch.object(worker,'api',return_value=fills) as public:
+ assert screen_job(wallet,90,markets,run_id)
+ assert public.call_count==1 and public.call_args.args[0]['type']=='userFills'
+with connect() as db:
+ with db.transaction():
+  sample=db.execute('select * from screener_screenings where address=%s',(address,)).fetchone()
+  assert sample['eligible'] and sample['sample_retained'] and sample['raw_count']==4
+  assert db.execute('select count(*) n from screener_metrics where address=%s',(address,)).fetchone()['n']==0
+  assert db.execute('select done from screener_screen_runs where id=%s',(run_id,)).fetchone()['done']==1
+ adopted=adopt_screen_sample(db,wallet,90,now+10000)
+ assert adopted['fills_backfilled'] and adopted['fills_from_ms']==0 and adopted['last_fill_ms']>0
+ funding=[{'time':now-86400000,'hash':'period-funding','delta':{'type':'funding','coin':'xyz:NVDA','usdc':'-2'}}]
+ with patch.object(worker,'api',return_value=funding) as public:
+  assert funding_backfill(db,adopted,now,90)[0]
+  assert funding_backfill(db,adopted,now,90)[0]
+  assert public.call_count==1
+  assert public.call_args.args[0]['startTime']>=now-92*86400000
+ with db.transaction():
+  ranges=list(db.execute('select * from screener_funding_coverage where address=%s',(address,)))
+  assert len(ranges)==1 and ranges[0]['days']==90 and ranges[0]['complete']
+  assert db.execute('select sum(usdc_delta) n from screener_ledger where address=%s and is_external',(address,)).fetchone()['n'] is None
+print('First pass: one API call, durable raw cache, no forged audit, selected-period funding reuse: PASS')
+
 PY

@@ -1100,3 +1100,7 @@ main.rsi-open { max-width:1080px; }
 .screener-table th:nth-child(8) { width: 10%; }
 .screener-row-reason { max-width: 100%; }
 .screener-spark { max-width: 100%; }
+.screener-first-table { width: 100%; min-width: 980px; font-size: 12px; }
+.screener-first-table td small { display: block; white-space: normal; font-size: 10px; margin: 4px 0; }
+#screener-view-first[aria-pressed="true"], #screener-view-audited[aria-pressed="true"] { background: #254746; border-color: #6ddeb1; }
+#screener-view [hidden] { display: none !important; }

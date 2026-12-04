@@ -6,6 +6,8 @@ def main():
  p=argparse.ArgumentParser(description='Private Hyperdata wallet screener. Public research only.')
  sub=p.add_subparsers(dest='command',required=True)
  sub.add_parser('status')
+ c=sub.add_parser('pipeline');c.add_argument('--days',type=int,choices=[30,90,180,365],default=90)
+ c=sub.add_parser('first-pass');c.add_argument('--days',type=int,choices=[30,90,180,365],default=90);c.add_argument('--search',default='');c.add_argument('--format',choices=['json','csv'],default='json')
  for name in ('wallet','refresh'):
   c=sub.add_parser(name);c.add_argument('address');c.add_argument('--days',type=int,choices=[30,90,180,365],default=90);c.add_argument('--legacy',action='store_true')
  c=sub.add_parser('export');c.add_argument('--preset',choices=['hip3_tradfi_alpha','compounders_all','all'],default='hip3_tradfi_alpha');c.add_argument('--format',choices=['json','csv'],default='json');c.add_argument('--include-flagged',action='store_true');c.add_argument('--include-inactive',action='store_true');c.add_argument('--include-market-makers',action='store_true')
@@ -22,6 +24,17 @@ def main():
  session=request('/api/owner/session')
  def rpc(name,body={}):return request('/api/owner/rest/v1/rpc/'+name,body,session['csrf'])
  if args.command=='status':print(json.dumps(rpc('screener_status'),indent=2));return
+ if args.command=='pipeline':print(json.dumps(rpc('screener_pipeline_status',{'p_days':args.days}),indent=2));return
+ if args.command=='first-pass':
+  rows=[]
+  for page in range(1000):
+   result=rpc('screener_first_pass',{'p_days':args.days,'p_search':args.search,'p_page':page});rows.extend(result['rows'])
+   if not result['rows'] or len(rows)>=result['total']:break
+  else:raise ValueError('Export exceeds 50,000 wallets')
+  if args.format=='json':print(json.dumps({'days':args.days,'basis':'PRELIMINARY SAMPLE, BEFORE FUNDING; NOT VERIFIED ROI','rows':rows},indent=2));return
+  keys=list(rows[0]) if rows else ['address','observed_pnl','closing_fills'];writer=csv.DictWriter(sys.stdout,fieldnames=keys);writer.writeheader()
+  for row in rows:writer.writerow({k:json.dumps(v) if isinstance(v,(list,dict)) else v for k,v in row.items()})
+  return
  if args.command in ('wallet','refresh'):
   name='request_screener_wallet' if args.command=='refresh' else 'screener_wallet_detail' if args.legacy else 'screener_tradfi_detail'
   body={'p_address':args.address}

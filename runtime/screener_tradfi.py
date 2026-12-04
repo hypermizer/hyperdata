@@ -6,7 +6,7 @@ from decimal import Decimal
 from screener_engine import DAY, number, clean
 
 WINDOWS=(30,90,180,365)
-VERSION='20261204.tradfi2'
+VERSION='20261204.tradfi3'
 ZERO=Decimal(0)
 
 def week_start(t):
@@ -99,7 +99,10 @@ def build_profiles(metrics,fills,funding,markets,coverage):
             if markets[coin].get('collateral_token',0)!=0 or d.get('usdc') is None:
                 funding_unpriced=True;coins[coin]['priced']=False;continue
             n=number(d['usdc']);funding_sum+=n;coins[coin]['funding']+=n;cash.append((at,n))
-        funding_complete=bool(coverage.get('funding_complete') and coverage.get('funding_start_ms',now+1)<=start and coverage.get('funding_end_ms',0)>=detail.get('snapshot_start_ms',now))
+        ranges=list(coverage.get('funding_ranges',[]))
+        if coverage.get('funding_complete'):
+            ranges.append({'complete':True,'start_ms':coverage.get('funding_start_ms'),'end_ms':coverage.get('funding_end_ms')})
+        funding_complete=any(r.get('complete') and r.get('start_ms') is not None and r['start_ms']<=start and (r.get('end_ms') or 0)>=now for r in ranges)
         fills_from=coverage.get('fills_from_ms')
         history_complete=bool(coverage.get('fills_complete') and fills_from is not None and fills_from<=start and not any(start<=t<=now for t in unknown))
         costs_priced=not any(start<=t<=now for t in unpriced) and not funding_unpriced

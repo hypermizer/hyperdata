@@ -39,6 +39,17 @@ class Worker(unittest.TestCase):
   def api(body):calls.append(body.copy());return rows
   with patch.object(w,'api',api):done,n,flags=w.pages(db,'0x'+'a'*40,'userNonFundingLedgerUpdates',0,1000)
   self.assertFalse(done);self.assertIn('saturated_history_timestamp',flags);self.assertEqual([c['startTime'] for c in calls],[0,500]);self.assertEqual(len(db.keys),500)
+ def test_parallel_account_reads_are_bounded(self):
+  import threading,time
+  lock=threading.Lock();active=0;peak=0
+  def api(body):
+   nonlocal active,peak
+   with lock:active+=1;peak=max(peak,active)
+   time.sleep(.01)
+   with lock:active-=1
+   return body['dex']
+  with patch.object(w,'api',api):r=w.parallel_info({str(i):{'type':'clearinghouseState','dex':str(i)} for i in range(12)})
+  self.assertEqual(r,{str(i):str(i) for i in range(12)});self.assertGreater(peak,1);self.assertLessEqual(peak,4)
  def test_retry_429_and_5xx_then_success(self):
   stop=Mock();stop.is_set.return_value=False;stop.wait.return_value=False
   with patch.object(w,'public_request',side_effect=[(429,{}),(503,{}),(200,{'ok':True})]) as request,patch.object(w,'STOP',stop),patch.object(w.random,'uniform',return_value=0):

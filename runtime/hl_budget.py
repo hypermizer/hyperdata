@@ -35,6 +35,9 @@ class Budget:
     def __init__(self,clock=time.monotonic):
         self.clock=clock;self.events=deque();self.cv=threading.Condition();self.waiting={'urgent':0,'normal':0,'research':0};self.pause=0
         self.count=0;self.limited=0;self.errors=0;self.by_kind=Counter();self.by_lane=Counter()
+    def research_ceiling(self,urgent,normal):
+        # Borrow idle capacity while retaining 200 ordinary weight and the urgent reserve.
+        return 200 if self.waiting['normal'] else max(200,min(500,800-urgent-max(200,normal)))
     def acquire(self,amount,lane,timeout=170):
         deadline=self.clock()+timeout
         with self.cv:
@@ -46,9 +49,10 @@ class Budget:
                     used=sum(e[1] for e in self.events)
                     research=sum(e[1] for e in self.events if e[2]=='research')
                     normal=sum(e[1] for e in self.events if e[2]=='normal')
+                    urgent=sum(e[1] for e in self.events if e[2]=='urgent')
                     limit=900 if lane=='urgent' else 800
                     priority=lane=='urgent' or not self.waiting['urgent']
-                    if now>=self.pause and priority and used+amount<=limit and (lane!='research' or research+amount<=(200 if self.waiting['normal'] else 300)) and (lane!='normal' or normal+amount<=600):
+                    if now>=self.pause and priority and used+amount<=limit and (lane!='research' or research+amount<=self.research_ceiling(urgent,normal)) and (lane!='normal' or normal+amount<=600):
                         event=[now,amount,lane];self.events.append(event);self.count+=1;return event
                     if now>=deadline:raise TimeoutError('Shared Hyperliquid budget busy')
                     self.cv.wait(min(1,deadline-now))
@@ -63,7 +67,8 @@ class Budget:
     def status(self):
         with self.cv:
             now=self.clock()
-            return {'code_sha':CODE_SHA,'requests':self.count,'upstream_429':self.limited,'upstream_5xx':self.errors,'weight_last_minute':sum(e[1] for e in self.events if e[0]>now-60),'waiting':dict(self.waiting),'research_limit':300,'research_guaranteed_ceiling':200,'global_limit':900,'source_ip':os.getenv('HYPERDATA_HL_SOURCE_IP'),'weight_by_lane':{lane:sum(e[1] for e in self.events if e[0]>now-60 and e[2]==lane) for lane in self.waiting},'requests_by_kind':dict(self.by_kind),'requests_by_lane':dict(self.by_lane)}
+            lanes={lane:sum(e[1] for e in self.events if e[0]>now-60 and e[2]==lane) for lane in self.waiting}
+            return {'code_sha':CODE_SHA,'requests':self.count,'upstream_429':self.limited,'upstream_5xx':self.errors,'weight_last_minute':sum(lanes.values()),'waiting':dict(self.waiting),'research_limit':500,'research_current_ceiling':self.research_ceiling(lanes['urgent'],lanes['normal']),'research_guaranteed_ceiling':200,'global_limit':900,'source_ip':os.getenv('HYPERDATA_HL_SOURCE_IP'),'weight_by_lane':lanes,'requests_by_kind':dict(self.by_kind),'requests_by_lane':dict(self.by_lane)}
 
 BUDGET=Budget()
 class Handler(http.server.BaseHTTPRequestHandler):

@@ -82,5 +82,5 @@ if sudo test -s /etc/hyperdata/core.env; then
  sudo systemctl restart hyperdata-pair-scan
 fi
 
-sudo systemctl enable --now hyperdata-screener@discover hyperdata-screener@analyze
-sudo systemctl restart hyperdata-screener@discover hyperdata-screener@analyze
+sudo systemctl enable --now hyperdata-screener@discover hyperdata-screener@analyze hyperdata-screener@screen
+sudo systemctl restart hyperdata-screener@discover hyperdata-screener@analyze hyperdata-screener@screen
