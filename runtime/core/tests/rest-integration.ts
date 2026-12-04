@@ -281,3 +281,15 @@ Deno.test("SCREENER private queue, preferences, exports and evidence access thro
  r=await call('rpc/screener_status',stranger,'POST',{});assertEquals(r.status,400);await r.body?.cancel();
  r=await call('screener_preferences',stranger);assertEquals(await r.json(),[]);
 });
+
+Deno.test("TradFi screener period filters, evidence and preferences are owner-only",async()=>{
+ let r=await call('rpc/screener_tradfi_results',token,'POST',{p_filters:{days:90,scope:'all'},p_sort:'return_on_cash'});assertEquals(r.status,200);const results=await r.json();assertEquals(results.rows,[]);assertEquals(results.counts.established,0);
+ r=await call('rpc/screener_tradfi_detail',token,'POST',{p_address:'0xabababababababababababababababababababab',p_days:90});assertEquals(r.status,200);assertEquals(await r.json(),null);
+ r=await call('rpc/screener_tradfi_results',token,'POST',{p_filters:{days:30}});assertEquals(r.status,200);await r.body?.cancel();
+ r=await call('rpc/screener_tradfi_results',token,'POST',{p_filters:{days:12}});assertEquals(r.status,400);await r.body?.cancel();
+ r=await call('screener_tradfi_profiles',token);assertEquals(r.status,403);await r.body?.cancel();
+ r=await call('screener_preferences?user_id=eq.'+owner,token,'PATCH',{settings:{version:2,filters:{days:180,scope:'emerging',min_trades:40},sort:'return_on_cash'}});assertEquals(r.status,200);assertEquals((await r.json())[0].settings.version,2);
+ const stranger=await signLocalToken(secret,{role:'authenticated',sub:'00000000-0000-0000-0000-000000000778',email:'stranger@example.com'});
+ r=await call('rpc/screener_tradfi_results',stranger,'POST',{});assertEquals(r.status,400);await r.body?.cancel();
+ r=await call('rpc/screener_tradfi_detail',stranger,'POST',{p_address:'0xabababababababababababababababababababab'});assertEquals(r.status,400);await r.body?.cancel();
+});

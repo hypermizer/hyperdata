@@ -46,6 +46,8 @@ const tables = new Set([
 ]);
 const rpcs = new Set([
   "screener_results",
+  "screener_tradfi_results",
+  "screener_tradfi_detail",
   "screener_wallet_detail",
   "screener_status",
   "request_screener_wallet",

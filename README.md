@@ -60,7 +60,7 @@ An active run is returned by duplicate starts; inspect its saved configuration b
 
 ## Wallet screener
 
-`#/screener` ranks public Hyperliquid wallets by all-time P&L relative to peak net external deposits and gross deposits. Continuous HIP-3 trade discovery supplements the canonical leaderboard; bounded daily analysis starts at 03:00 UTC. TradFi and all-market presets, quality filters, wallet accounting details, sampled P&L charts and CSV/JSON exports remain private. Unknown flows, missing valuations, vault activity and reconciliation failures stay flagged. No orders or notifications are submitted. See [screener accounting, coverage and operations](docs/screener.md).
+`#/screener` compares TradFi-only realized profit after period fees and verified funding against lifetime external deposits, over 30/90/180/365-day windows. Evidence tiers distinguish Established, Emerging, Needs verification and other traders. Weekly consistency, completed position episodes, profit concentration, deposit history and open losses support inspection without mixing crypto/spot profits into TradFi results. Filters, sorting, details, charts and CSV/JSON exports stay private. Continuous HIP-3 discovery supplements the leaderboard; bounded daily analysis starts at 03:00 UTC and prioritizes observed TradFi activity. Incomplete history/costs never become verified returns. No orders or notifications are submitted. See [screener accounting, coverage and operations](docs/screener.md).
 
 A shared read-only Unix-socket gate now schedules automated Hyperliquid REST requests across collectors, reserving priority for alerts/account monitoring and bounding new research traffic. The screener has its own restricted database identity and resource ceilings.
 

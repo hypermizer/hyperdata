@@ -1073,3 +1073,30 @@ main.rsi-open { max-width:1080px; }
 #screener-chart { margin: 14px 0; }
 #screener-detail-links { gap: 18px; }
 @media(max-width: 600px) { #screener-wallet-form label { min-width: 0; width: 100%; } #screener-health strong { font-size: 20px; } }
+/* TradFi evidence tiers and period performance. */
+.screener-table { min-width: 1200px; }
+.screener-table td small { display: block; font-size: 10px; margin-top: 5px; }
+.screener-row-reason { max-width: 235px; overflow: hidden; text-overflow: ellipsis; }
+.screener-tier-heading td { background: #1d282a; color: #b9ded8; font-size: 11px; letter-spacing: .08em; padding: 10px; }
+.screener-spark { display: block; width: 105px; height: 32px; color: #6ddeb1; }
+.screener-incomplete .screener-spark { color: #d9b86e; }
+.screener-week-bars { display: flex; flex-wrap: wrap; gap: 7px; margin: 14px 0 24px; }
+.screener-week { padding: 8px; min-width: 78px; background: #20262b; font-size: 11px; border-bottom: 3px solid #6b7880; }
+.screener-week span,.screener-week strong,.screener-week small { display: block; }
+.screener-week.positive { border-color: #6ddeb1; }
+.screener-week.negative { border-color: #ed8e84; }
+.screener-week.partial { border-style: dashed; opacity: .7; }
+.screener-table { min-width: 980px; width: 100%; table-layout: fixed; font-size: 12px; }
+.screener-table th { font-size: 10px; }
+.screener-table td { padding-left: 7px; padding-right: 7px; }
+.screener-table td small { white-space: normal; font-size: 9px; }
+.screener-table th:nth-child(1) { width: 18%; }
+.screener-table th:nth-child(2) { width: 13%; }
+.screener-table th:nth-child(3) { width: 12%; }
+.screener-table th:nth-child(4) { width: 11%; }
+.screener-table th:nth-child(5) { width: 12%; }
+.screener-table th:nth-child(6) { width: 10%; }
+.screener-table th:nth-child(7) { width: 14%; }
+.screener-table th:nth-child(8) { width: 10%; }
+.screener-row-reason { max-width: 100%; }
+.screener-spark { max-width: 100%; }

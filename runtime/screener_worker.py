@@ -18,6 +18,7 @@ from psycopg.types.json import Jsonb
 import requests
 from hl_budget import request as public_request
 from screener_engine import ADDRESS, DAY, capital, classify, clean, compute, digest, spot_prices, tradfi
+from screener_tradfi import build_profiles, VERSION as TRADFI_VERSION
 
 log=logging.getLogger('screener');STOP=threading.Event()
 for sig in (signal.SIGTERM,signal.SIGINT):signal.signal(sig,lambda *_:STOP.set())
@@ -42,6 +43,8 @@ def recover_evidence(db):
     with db.transaction():
         if db.execute('select screener_evidence_ok() as ok').fetchone()['ok']:return
         db.execute("update screener_metrics set verified=false,compounder=false,tradfi_alpha=false,flags=flags || '[\"evidence_restore_pending\"]'::jsonb")
+        db.execute('delete from screener_tradfi_profiles')
+        db.execute('update screener_wallets set last_funding_ms=0,funding_start_ms=null,funding_end_ms=null,funding_complete=false,fills_from_ms=null')
         db.execute("update screener_wallets set last_ledger_ms=0,last_fill_ms=0,ledger_complete=false,fills_backfilled=false,analysis_in_progress=false,last_attempt_at=null,last_enriched_at=null,refresh_requested_at=now() where last_enriched_at is not null or last_ledger_ms>0 or last_fill_ms>0")
         touch_evidence(db)
     state(db,'evidence_recovery',{'at':datetime.now(timezone.utc).isoformat(),'message':'Raw evidence backup differs from results snapshot; wallet histories queued for independent reconstruction.'})
@@ -109,9 +112,9 @@ def seed_leaderboard(db):
     state(db,'leaderboard',{'wallets':len(values)})
 
 
-def observe(db,trades,allowed):
+def observe(db,trades,allowed,tradfi_coins=frozenset()):
     """Wire/snapshot/backfill overlap is deduplicated by the documented global trade identity."""
-    counts=Counter();last={}
+    counts=Counter();tf_counts=Counter();last={}
     with db.transaction():
         for t in trades:
             if t.get('coin') not in allowed or not isinstance(t.get('users'),list) or len(t['users'])!=2:continue
@@ -122,8 +125,10 @@ def observe(db,trades,allowed):
             for a in set(str(x).lower() for x in t['users']):
                 if ADDRESS.fullmatch(a) and a!='0x'+'0'*40:
                     counts[a]+=1;last[a]=max(last.get(a,0),at)
+                    if t['coin'] in tradfi_coins:tf_counts[a]+=1
         for a,n in counts.items():
             db.execute('insert into screener_wallets(address,seen_on_hip3,observed_trades,last_seen) values(%s,true,%s,to_timestamp(%s/1000.0)) on conflict(address) do update set seen_on_hip3=true,observed_trades=screener_wallets.observed_trades+excluded.observed_trades,last_seen=greatest(screener_wallets.last_seen,excluded.last_seen)',(a,n,last[a]))
+            if tf_counts[a]:db.execute('update screener_wallets set seen_on_tradfi=true,observed_tradfi_trades=observed_tradfi_trades+%s where address=%s',(tf_counts[a],a))
     return sum(counts.values())
 
 
@@ -144,6 +149,7 @@ def discovery():
             try:
                 markets=market_registry(db);seed_leaderboard(db)
                 coins={c for c,m in markets.items() if m['active'] and m['dex_name']}
+                tradfi_coins={c for c in coins if markets[c]['tradfi']}
                 if len(coins)>400:raise RuntimeError('HIP-3 subscription safety cap exceeded; capacity review needed')
                 # Public market subscriptions only; never subscribe to every wallet's user stream.
                 with wsconnect('wss://api.hyperliquid.xyz/ws',open_timeout=15,ping_interval=20,ping_timeout=20,max_size=8000000) as ws:
@@ -162,7 +168,7 @@ def discovery():
                                     if STOP.is_set() or backfill_stop.is_set():return
                                     if coin in snapshots:
                                         backfilled.add(coin);continue
-                                    observe(bdb,api({'type':'recentTrades','coin':coin}),coins);backfilled.add(coin)
+                                    observe(bdb,api({'type':'recentTrades','coin':coin}),coins,tradfi_coins);backfilled.add(coin)
                         except Exception:log.exception('Recent-trade backfill paused')
                     thread=threading.Thread(target=backfill,daemon=True);thread.start()
                     try:
@@ -170,7 +176,7 @@ def discovery():
                             try:frame=json.loads(ws.recv(timeout=2))
                             except TimeoutError:frame={}
                             if frame.get('channel')=='trades':
-                                observe(db,frame['data'],coins)
+                                observe(db,frame['data'],coins,tradfi_coins)
                                 snapshots.update(t.get('coin') for t in frame['data'])
                                 last_frame=int(time.time()*1000)
                             if frame.get('channel')=='subscriptionResponse':
@@ -192,7 +198,7 @@ def discovery():
                 failures+=1;STOP.wait(min(120,2**min(failures,7))+random.random()*3)
 
 
-def pages(db,address,kind,start,end,limit=30):
+def pages(db,address,kind,start,end,limit=30,capture=None):
     """Inclusive overlap. A saturated single timestamp is flagged, never skipped."""
     cursor=start;total=0;flags=[];complete=False;seen_boundary=set()
     for _ in range(limit):
@@ -201,11 +207,14 @@ def pages(db,address,kind,start,end,limit=30):
         rows=api(body)
         if not isinstance(rows,list):raise ValueError('Invalid history response')
         if not rows:complete=True;break
+        if capture is not None:
+            capture['first_ms']=min(capture.get('first_ms',end),min(int(r['time']) for r in rows))
+            capture['count']=capture.get('count',0)+len(rows)
         if any(not cursor<=int(r['time'])<=end for r in rows):raise ValueError('History outside requested bounds')
         latest=max(int(r['time']) for r in rows);added=0
         with db.transaction():
             for raw in rows:
-                if kind=='userNonFundingLedgerUpdates':
+                if kind in {'userNonFundingLedgerUpdates','userFunding'}:
                     try:e=classify(raw,address)
                     except (ValueError,KeyError,TypeError):
                         e={'event_key':digest(raw),'time_ms':int(raw['time']),'event_type':raw.get('delta',{}).get('type','unknown'),'usdc_delta':None,'is_external':False,'classification':'unknown','raw':raw}
@@ -214,7 +223,7 @@ def pages(db,address,kind,start,end,limit=30):
                     key=digest({k:raw.get(k) for k in ['time','coin','tid','oid','side','hash']})
                     r=db.execute('insert into screener_fills(address,fill_key,time_ms,coin,raw) values(%s,%s,%s,%s,%s) on conflict do nothing returning fill_key',(address,key,int(raw['time']),raw['coin'],Jsonb(raw))).fetchone()
                 if r:added+=1
-            col='last_ledger_ms' if kind=='userNonFundingLedgerUpdates' else 'last_fill_ms'
+            col={'userNonFundingLedgerUpdates':'last_ledger_ms','userFunding':'last_funding_ms','userFillsByTime':'last_fill_ms'}[kind]
             db.execute('update screener_wallets set '+col+'=greatest('+col+',%s) where address=%s',(latest,address))
             touch_evidence(db)
         total+=added
@@ -234,6 +243,65 @@ def pages(db,address,kind,start,end,limit=30):
     return complete,total,flags
 
 
+def funding_backfill(db,wallet,end):
+    """Funding uses the existing raw ledger/evidence epoch and resumable inclusive pages."""
+    a=wallet['address'];start=wallet.get('funding_start_ms')
+    if start is None:
+        start=max(0,end-366*DAY)
+        with db.transaction():db.execute('update screener_wallets set funding_start_ms=%s where address=%s',(start,a))
+    cursor=max(start,wallet.get('last_funding_ms',0)-60000)
+    done,_,flags=pages(db,a,'userFunding',cursor,end,limit=12)
+    with db.transaction():
+        db.execute('update screener_wallets set funding_complete=%s,funding_end_ms=case when %s then %s else funding_end_ms end where address=%s',(done,done,end,a))
+        touch_evidence(db)
+    return done,flags
+
+
+def save_tradfi_profiles(db,metrics,markets,fills=None):
+    a=metrics['address']
+    with db.transaction():
+        wallet=db.execute('select * from screener_wallets where address=%s',(a,)).fetchone()
+        if fills is None:fills=[r['raw'] for r in db.execute('select raw from screener_fills where address=%s order by time_ms,fill_key',(a,))]
+        funding=[r['raw'] for r in db.execute("select raw from screener_ledger where address=%s and event_type='funding' order by time_ms,event_key",(a,))]
+    first=min((int(f['time']) for f in fills),default=0)
+    fills_from=wallet['fills_from_ms']
+    if fills_from is None:
+        fills_from=first if metrics['detail'].get('fills_truncated') else 0
+    coverage={'fills_complete':wallet['fills_backfilled'],'fills_from_ms':fills_from,'funding_complete':wallet['funding_complete'],'funding_start_ms':wallet['funding_start_ms'],'funding_end_ms':wallet['funding_end_ms']}
+    profiles=build_profiles(metrics,fills,funding,markets,coverage)
+    with db.transaction():
+        for data in profiles:
+            db.execute('insert into screener_tradfi_profiles(address,days,data) values(%s,%s,%s) on conflict(address,days) do update set data=excluded.data,computed_at=now()',(a,data['days'],Jsonb(data)))
+        touch_evidence(db)
+
+
+def upgrade_tradfi(db,markets):
+    """Local recomputation first; then bounded cost-only backfill of existing TradFi candidates.
+    Does not repeat account/DEX calls or put research into the alert priority lane.
+    """
+    with db.transaction():
+        missing=list(db.execute("select m.* from screener_metrics m where m.detail ? 'computed_ms' and not exists(select 1 from screener_tradfi_profiles p where p.address=m.address and p.days=90 and p.data->>'version'=%s) order by m.verified desc",(TRADFI_VERSION,)))
+    for metrics in missing:
+        if STOP.is_set():raise InterruptedError('Stopping')
+        save_tradfi_profiles(db,metrics,markets)
+    with db.transaction():
+        row=db.execute("""select w.*,m.detail from screener_wallets w join screener_metrics m using(address)
+          join screener_tradfi_profiles p on p.address=w.address and p.days=90
+          where (p.data->>'has_tradfi')::boolean
+          and (not w.funding_complete or w.funding_end_ms<coalesce((m.detail->>'snapshot_start_ms')::bigint,(m.detail->>'computed_ms')::bigint))
+          order by m.verified desc,coalesce((p.data->>'history_complete')::boolean,false) desc,
+          (coalesce((p.data->>'observed_pnl')::numeric,0)>0 and coalesce((p.data->>'gross_deposits')::numeric,0)>=100) desc,
+          coalesce((p.data->>'observed_pnl')::numeric,0)/greatest(100,coalesce((p.data->>'gross_deposits')::numeric,0)) desc,
+          w.last_enriched_at desc limit 1""").fetchone()
+    if not row:return False
+    end=int(row['detail'].get('snapshot_start_ms',row['detail']['computed_ms']))
+    state(db,'analysis_progress',{'address':row['address'],'phase':'tradfi_cost_backfill','started_ms':int(time.time()*1000)})
+    funding_backfill(db,row,end)
+    with db.transaction():metrics=db.execute('select * from screener_metrics where address=%s',(row['address'],)).fetchone()
+    save_tradfi_profiles(db,metrics,markets)
+    return True
+
+
 def enrich(db,wallet,markets):
     a=wallet['address'];begin=int(time.time()*1000)
     state(db,'analysis_progress',{'address':a,'phase':'ledger','started_ms':begin})
@@ -241,7 +309,8 @@ def enrich(db,wallet,markets):
     ledger_done,_,flags=pages(db,a,'userNonFundingLedgerUpdates',wallet['last_ledger_ms'],begin)
     with db.transaction():db.execute('update screener_wallets set ledger_complete=%s where address=%s',(ledger_done,a))
     state(db,'analysis_progress',{'address':a,'phase':'fills','started_ms':begin})
-    fills_done,_,fflags=pages(db,a,'userFillsByTime',max(0,wallet['last_fill_ms']-60000),begin,limit=12)
+    capture={}
+    fills_done,_,fflags=pages(db,a,'userFillsByTime',max(0,wallet['last_fill_ms']-60000),begin,limit=12,capture=capture)
     flags+=fflags
     if not fills_done:flags.append('fill_backfill_pending')
     # A full initial 10k boundary is necessarily a lower bound on account history.
@@ -260,6 +329,14 @@ def enrich(db,wallet,markets):
         if reclassified:touch_evidence(db)
     truncated=wallet['fills_truncated'] or (not wallet['fills_backfilled'] and len(fills)>=9500)
     if wallet['last_fill_ms'] and fills and len([f for f in fills if f['time']>=wallet['last_fill_ms']])>=10000:truncated=True
+    first=min((int(f['time']) for f in fills),default=0)
+    fills_from=wallet.get('fills_from_ms')
+    if fills_from is None:fills_from=first if truncated else 0
+    if capture.get('count',0)>=9500 and capture.get('first_ms',0)>wallet['last_fill_ms']>0:fills_from=max(fills_from,capture['first_ms'])
+    with db.transaction():db.execute('update screener_wallets set fills_from_ms=%s where address=%s',(fills_from,a))
+    if any(markets.get(f.get('coin'),{}).get('tradfi') for f in fills) or wallet.get('seen_on_tradfi'):
+        state(db,'analysis_progress',{'address':a,'phase':'funding','started_ms':begin})
+        funding_backfill(db,wallet,begin)
     state(db,'analysis_progress',{'address':a,'phase':'account_snapshots','started_ms':begin})
     mode=api({'type':'userAbstraction','user':a})
     with db.transaction():prior=db.execute('select detail from screener_metrics where address=%s',(a,)).fetchone()
@@ -293,13 +370,14 @@ def enrich(db,wallet,markets):
         # Only consume refresh requests present at the beginning of this analysis.
         db.execute('update screener_wallets set last_enriched_at=now(),last_error=null,analysis_in_progress=false,fills_backfilled=%s,refresh_requested_at=case when refresh_requested_at<=to_timestamp(%s/1000.0) then null else refresh_requested_at end,fills_truncated=%s where address=%s',(fills_done,begin,truncated,a))
         touch_evidence(db)
+    save_tradfi_profiles(db,result,markets,fills)
     return result
 
 
 def analysis():
     with connect() as db:
         if not db.execute('select pg_try_advisory_lock(71673303) as locked').fetchone()['locked']:raise RuntimeError('Analysis already running')
-        db.commit();recover_evidence(db);markets={};catalog_at=0
+        db.commit();recover_evidence(db);markets={};catalog_at=0;upgrade_turn=True
         while not STOP.is_set():
             try:
                 if shutil.disk_usage('/srv/hyperdata').free<5*1024**3:raise RuntimeError('Research paused: data volume below 5 GiB free')
@@ -307,6 +385,11 @@ def analysis():
                 if size>3*1024**3:raise RuntimeError('Research paused: 3 GiB storage budget reached; history retained')
                 if time.monotonic()-catalog_at>1800:
                     markets=market_registry(db);catalog_at=time.monotonic()
+                # Alternate upgrades with regular wallet work so neither queue starves.
+                if upgrade_turn:
+                    upgrade_turn=False
+                    if upgrade_tradfi(db,markets):continue
+                else:upgrade_turn=True
                 with db.transaction():
                     run=db.execute("select * from screener_runs where state='running' order by id limit 1").fetchone()
                     if run and run['done']+run['failed']>=run['target']:
@@ -317,7 +400,7 @@ def analysis():
                         if not run:
                             run=db.execute('insert into screener_runs(target) values(%s) returning *',(int(os.getenv('SCREENER_DAILY_WALLETS','1000')),)).fetchone()
                     # Manual requests are processed between daily wallets, including when daily idle.
-                    wallet=db.execute("select * from screener_wallets where refresh_requested_at is not null and (analysis_in_progress or last_attempt_at is null or last_attempt_at<now()-interval '10 minutes') order by analysis_in_progress desc,refresh_requested_at limit 1").fetchone()
+                    wallet=db.execute("select * from screener_wallets where refresh_requested_at is not null and (analysis_in_progress or last_attempt_at is null or last_attempt_at<now()-interval '10 minutes') order by analysis_in_progress desc,seen_on_tradfi desc,refresh_requested_at limit 1").fetchone()
                     if not wallet and run:
                         if run['done']+run['failed']>=run['target']:
                             db.execute("update screener_runs set state=case when failed>0 then 'completed_with_errors' else 'completed' end,finished_at=now() where id=%s",(run['id'],));run=None
@@ -325,7 +408,9 @@ def analysis():
                             wallet=db.execute("""select w.* from screener_wallets w left join screener_metrics m using(address)
                               where (w.analysis_in_progress or w.last_attempt_at is null or w.last_attempt_at<%s) and (w.last_enriched_at is null or w.last_enriched_at<%s)
                               order by w.analysis_in_progress desc,(m.compounder is true) desc,
+                               w.seen_on_tradfi desc,
                                (w.seen_on_hip3 and coalesce(w.leaderboard_pnl,0)>=50000) desc,
+                               exists(select 1 from screener_tradfi_profiles p where p.address=w.address and p.days=90 and (p.data->>'has_tradfi')::boolean and coalesce((p.data->>'observed_pnl')::numeric,0)>0) desc,
                                w.last_enriched_at nulls first,w.seen_on_hip3 desc,
                                w.leaderboard_roi desc nulls last,w.observed_trades desc,w.address limit 1""",(run['started_at'],run['started_at'])).fetchone()
                             if not wallet:

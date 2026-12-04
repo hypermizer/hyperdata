@@ -12,6 +12,31 @@ The daily pass begins at 03:00 UTC, analyzing at most 1,000 wallets. A pass cont
 
 Analysis pauses below 5 GiB free on the data volume or at a 3 GiB screener-table budget. It retains financial evidence instead of deleting it to create misleading completeness. Discovery retains the latest 200 trade identities per market (including old, illiquid-market snapshots) for bounded reconnect deduplication; wallet identities and ledger/fill evidence persist. Results, preferences and wallet metadata stay in the existing 15-minute core backups. Raw ledger/fill evidence has one compressed backup per UTC day in both existing KMS-encrypted Ohio/Tokyo destinations, with local retention of three full days plus the current day. This avoids multiplying a growing public index into hundreds of full raw copies. Capacity should be reviewed as the discovered universe grows.
 
+## TradFi performance view
+
+The primary view ranks TradFi-only realized cash performance over trailing 30/90/180/365-day windows. The default is 90 days and ALL TRADFI TRADERS. Legacy whole-account RPCs remain available for accounting audits and CLI `--legacy` exports. Existing v1 UI settings do not silently become the new consistency requirements; version 2 preferences and a separate browser cache persist period, view, search, sorting and thresholds.
+
+`runtime/screener_tradfi.py` reconstructs complete per-coin position episodes, with entry and exit fees. Partial closes belong to the same episode until flat or reversed. Reversal fees are allocated in proportion to closing/opening size. Same-millisecond fills must form an unambiguous chain; arbitrary tid/hash sorting is not evidence. Concentration includes the largest fee-adjusted position-episode cash contribution in the selected period, including partial closes of still-open positions; funding is not arbitrarily allocated to those episodes. Unknown-start or ambiguous episodes are excluded from episode statistics and flagged. Profit factor and win rate use fee-adjusted completed episodes and do not allocate funding to individual trades. No-loss profit factor is undefined and labeled explicitly.
+
+Period cash profit = sum(TradFi fill closedPnl inside period) - sum(TradFi fill fees inside period) + sum(TradFi funding inside period). Thus an entry fee paid before the window belongs to its complete trade statistics but not this period's cash profit. TradFi includes supported stocks, indices, commodities, FX and other classified traditional markets; crypto and spot activity is excluded. Unsupported historical collateral/fee conversion withholds net profit and return, rather than adding unlike currency units.
+
+The primary ratio divides that period profit by actual lifetime gross external deposits, without the legacy $100 denominator floor. Repeated reloads increase that denominator. It is not period ROI, annualized performance or an allocation of account capital to TradFi. Peak net deposits and the alternative ratio are shown in details. Single-address scope and the existing full-ledger accounting reconciliation remain mandatory for candidate status.
+
+Weekly consistency uses complete UTC Monday–Sunday weeks with fills. Partial boundary/current weeks are labeled and excluded from the profitable-week rate, while their cash flows still count in period profit. Realized drawdown is the worst decline in the selected-period TradFi cash-profit curve, in USDC; it does not include unrealized market swings. Open positions show snapshot time, size, leverage, entry price, net unrealized P&L and gross open losses separately.
+
+The result tiers are evaluated server-side using adjustable thresholds (default: 30 closed trades, six complete active weeks, 75% profitable weeks, largest position-episode contribution <=50% of period cash profit, at least $100 deposited, period profit >$0):
+
+- Established: reconciled account, complete period fills and funding, valued costs/open risk, adequate sample, positive recent 30-day profit, and positive period profit after removing the largest fee-adjusted period position-episode contribution, including partial closes of still-open positions.
+- Emerging: same accounting/cost prerequisites, positive recent results and no excessive single-episode dependence, but insufficient sample or episode evidence for Established. At least three reconstructed trades are required (or the chosen trade threshold if lower). A weak profitable-week rate after at least three active weeks (or the chosen week threshold if lower) is not promoted as Emerging.
+- Needs verification: unresolved account/deposits, missing selected-period fills/funding, unpriced costs/open positions, stale account snapshot or a restored evidence mismatch.
+- Other / not qualified: nonpositive/insufficient profit, low deposits, likely market maker, mature but weak weekly consistency, excessive dependence on one winner, or gross open losses exceeding half of period realized profit.
+
+Rows group by evidence tier before applying the selected column sort. Counts for all tiers remain visible and empty filtered results have an ALL button. Lists omit large trade/weekly/position evidence; the bounded detail RPC includes up to 200 completed episodes, weekly breakdown, profit curve, asset totals, open risk and 100 recent external cash flows. Exports use the same tier/filters as the table and retain timestamps and completeness flags.
+
+Funding pages are stored as `funding` rows inside the existing raw ledger and covered by its epoch/backup/restore guarantees. They never become external deposits. Cursors and completion ranges commit durably; selected-period profits remain unavailable until funding reaches that account snapshot's history cutoff. Old fill truncation does not automatically disqualify a newer window: its start must lie inside independently retained contiguous fill coverage. Missing recent coverage cannot be repaired by pretending older stored fills prove continuity.
+
+Startup computes local profiles for existing analyzed accounts, then bounded cost-only upgrades alternate with normal wallet work. Cost upgrades reuse stored balances/fills and do not refetch all DEX states. Live discovery records actual TradFi activity separately from HIP-3 crypto activity; candidate enrichment prioritizes those wallets. Pure-crypto accounts do not consume funding backfill calls unless a TradFi position is later found. Worker/API budgets and private access are unchanged.
+
 ## Capital accounting
 
 Ledger pages overlap inclusively. Raw content hashes preserve distinct same-millisecond events even if transaction hash/type match. Progress commits page by page. Saturated single-timestamp pages and page-budget exhaustion are flagged, not skipped. Fills use nonaggregated execution data with content identities including time, coin and tid. The API only exposes the latest 10,000 fills; saturation/gaps remain labeled even after future incremental collection.
@@ -32,20 +57,20 @@ The rolling ceiling is 900 weight/minute including actual item counts. Requests 
 
 ## Operations
 
-Install with `scripts/install-screener.sh`, apply migrations 033–038 and deploy with `scripts/deploy-alert-runtime.sh`. The pinned existing research environment adds websockets 17.4. No new public origin or sign-in is introduced.
+Install with `scripts/install-screener.sh`, apply migrations 033–041 and deploy with `scripts/deploy-alert-runtime.sh`. The pinned existing research environment adds websockets 17.4. No new public origin or sign-in is introduced.
 
 ```sh
 bash scripts/screener.sh status
 bash scripts/screener.sh refresh 0x0123456789012345678901234567890123456789
 bash scripts/screener.sh wallet 0x0123456789012345678901234567890123456789
-bash scripts/screener.sh export --preset hip3_tradfi_alpha --format csv
-bash scripts/screener.sh export --preset all --include-flagged --include-market-makers --format json
-bash scripts/screener.sh export --preset compounders_all --min-pnl 100000 --min-rogd 2 --format csv
+bash scripts/screener.sh export --days 90 --scope candidates --format csv
+bash scripts/screener.sh export --days 90 --scope all --format json
+bash scripts/screener.sh export --legacy --preset compounders_all --min-pnl 100000 --min-rogd 2 --format csv
 /opt/hyperdata-scan-venv/bin/python -m unittest discover -s test -p 'screener*test.py'
 sudo systemctl status hyperdata-screener@discover hyperdata-screener@analyze hyperdata-hl-budget
 ```
 
-The view opens in EXPLORE with all analyzed wallets visible, including clearly labeled flagged/inactive accounts and likely market makers. Existing saved filters remain in effect. Empty filtered results show the analyzed count and a button to reset to all analyzed wallets; this does not relax either strict strategy preset. UI filters/sort persist in owner PostgreSQL with a browser cache. Strategy presets require complete trade-quality history, no vault activity, active trading and the specified capital/quality thresholds. The TradFi preset uses TradFi share or realized P&L, not all builder markets. EXPLORE permits inspection of incomplete accounts, with reconciliation and market-maker toggles. Exports use current filtered computed results and retain per-wallet timestamps; they are not an atomic historical universe snapshot.
+UI period, thresholds, view, search and sorting persist privately. Exports retain per-wallet timestamps; they are not an atomic historical universe snapshot. The previous whole-account strategy presets remain accessible only through the legacy RPC/CLI.
 
 ## Evidence recovery
 

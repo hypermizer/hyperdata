@@ -19,6 +19,14 @@ class DB:
 
 def e(t,i):return {'time':t,'hash':str(i),'delta':{'type':'deposit','usdc':'100'}}
 class Worker(unittest.TestCase):
+ def test_funding_pagination_preserves_boundary_events_and_progress(self):
+  db=DB();first=[e(i,i) for i in range(1,501)];second=[e(500,500),e(500,501),e(501,502)]
+  for row in first+second:row['delta']={'type':'funding','coin':'xyz:NVDA','usdc':'-1'}
+  calls=[]
+  def api(body):calls.append(body.copy());return first if len(calls)==1 else second
+  capture={}
+  with patch.object(w,'api',api):done,n,flags=w.pages(db,'0x'+'a'*40,'userFunding',0,1000,capture=capture)
+  self.assertTrue(done);self.assertEqual(n,502);self.assertEqual(len(db.keys),502);self.assertEqual(calls[1]['startTime'],500);self.assertEqual(capture['first_ms'],1);self.assertEqual(flags,[])
  def test_ledger_overlap_preserves_all_boundary_events(self):
   db=DB();first=[e(i,i) for i in range(1,500)]+[e(500,500)]
   second=[e(500,500),e(500,501),e(501,502)]
