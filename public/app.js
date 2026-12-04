@@ -1,4 +1,4 @@
-import { createScreenerView } from "./screener.js?v=20261204-screener3";
+import { createScreenerView } from "./screener.js?v=20261204-screener4";
 import { APP_CONFIG } from "./config.js?v=20261109-owner";
 import { createAlertRuntimeClient } from "./lib/alert-client.js?v=20261130-remove-maps1";
 import { createAssetChart } from "./asset-chart.js?v=20261130-remove-maps1";
@@ -26,7 +26,7 @@ import { fetchAssetFundamentals } from "./lib/fundamentals.js?v=20260801";
 import { fetchAssetNews } from "./lib/news.js?v=20260801-ranked";
 import { createWatchlistClient } from "./lib/supabase.js?v=20261110-charts3";
 import { deriveStreamHealth } from "./lib/stream-health.js?v=20260720-stream";
-import { parseRoute, routeFor } from "./lib/routes.js?v=20261204-screener3";
+import { parseRoute, routeFor } from "./lib/routes.js?v=20261204-screener4";
 
 const UTC_MINUTE_FORMATTER = new Intl.DateTimeFormat("en-US", {
   month: "short",

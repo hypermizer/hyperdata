@@ -45,7 +45,7 @@ bash scripts/screener.sh export --preset compounders_all --min-pnl 100000 --min-
 sudo systemctl status hyperdata-screener@discover hyperdata-screener@analyze hyperdata-hl-budget
 ```
 
-UI filters/sort persist in owner PostgreSQL with a browser cache. Strategy presets require complete trade-quality history, no vault activity, active trading and the specified capital/quality thresholds. The TradFi preset uses TradFi share or realized P&L, not all builder markets. EXPLORE permits inspection of incomplete accounts, with reconciliation and market-maker toggles. Exports use current filtered computed results and retain per-wallet timestamps; they are not an atomic historical universe snapshot.
+The view opens in EXPLORE with all analyzed wallets visible, including clearly labeled flagged/inactive accounts and likely market makers. Existing saved filters remain in effect. Empty filtered results show the analyzed count and a button to reset to all analyzed wallets; this does not relax either strict strategy preset. UI filters/sort persist in owner PostgreSQL with a browser cache. Strategy presets require complete trade-quality history, no vault activity, active trading and the specified capital/quality thresholds. The TradFi preset uses TradFi share or realized P&L, not all builder markets. EXPLORE permits inspection of incomplete accounts, with reconciliation and market-maker toggles. Exports use current filtered computed results and retain per-wallet timestamps; they are not an atomic historical universe snapshot.
 
 ## Evidence recovery
 
