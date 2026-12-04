@@ -300,12 +300,18 @@ def save_tradfi_profiles(db,metrics,markets,fills=None):
         funding=[r['raw'] for r in db.execute("select raw from screener_ledger where address=%s and event_type='funding' order by time_ms,event_key",(a,))]
         ranges=list(db.execute('select * from screener_funding_coverage where address=%s',(a,)))
     first=min((int(f['time']) for f in fills),default=0)
+    truncated_start=first if fills else int(metrics['detail'].get('snapshot_start_ms',metrics['detail']['computed_ms']))
     fills_from=wallet['fills_from_ms']
     if fills_from is None:
-        fills_from=first if metrics['detail'].get('fills_truncated') else 0
+        fills_from=truncated_start if metrics['detail'].get('fills_truncated') else 0
+    # Portfolio-volume reconciliation may discover truncation after adopting a
+    # below-cap sample. That discovery must revoke its all-history assumption.
+    if metrics['detail'].get('fills_truncated') and fills_from==0:fills_from=truncated_start
     coverage={'fills_complete':wallet['fills_backfilled'],'fills_from_ms':fills_from,'funding_complete':wallet['funding_complete'],'funding_start_ms':wallet['funding_start_ms'],'funding_end_ms':wallet['funding_end_ms'],'funding_ranges':ranges}
     profiles=build_profiles(metrics,fills,funding,markets,coverage)
     with db.transaction():
+        if metrics['detail'].get('fills_truncated'):
+            db.execute('update screener_wallets set fills_from_ms=%s,fills_truncated=true where address=%s',(fills_from,a))
         for data in profiles:
             db.execute('insert into screener_tradfi_profiles(address,days,data) values(%s,%s,%s) on conflict(address,days) do update set data=excluded.data,computed_at=now()',(a,data['days'],Jsonb(data)))
         touch_evidence(db)

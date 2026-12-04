@@ -93,6 +93,21 @@ with connect() as db:
   ranges=list(db.execute('select * from screener_funding_coverage where address=%s',(address,)))
   assert len(ranges)==1 and ranges[0]['days']==90 and ranges[0]['complete']
   assert db.execute('select sum(usdc_delta) n from screener_ledger where address=%s and is_external',(address,)).fetchone()['n'] is None
+# Later portfolio evidence can revoke an initially below-cap sample's lifetime assumption.
+from screener_worker import save_tradfi_profiles
+metrics={'address':address,'verified':False,'is_market_maker':False,'detail':{'computed_ms':now,'snapshot_start_ms':now,'actual_gross_deposits':1000,'actual_peak_net_deposits':1000,'positions':[],'fills_truncated':True}}
+with connect() as db:
+ save_tradfi_profiles(db,metrics,markets)
+ with db.transaction():
+  p=db.execute('select data from screener_tradfi_profiles where address=%s and days=90',(address,)).fetchone()['data']
+  assert not p['history_complete'] and p['net_pnl'] is None and p['return_on_cash'] is None
+  assert db.execute('select fills_from_ms from screener_wallets where address=%s',(address,)).fetchone()['fills_from_ms']>=now-4*86400000
+with connect() as db:
+ with db.transaction():db.execute('update screener_wallets set fills_from_ms=0 where address=%s',(address,))
+ save_tradfi_profiles(db,metrics,markets,fills=[])
+ with db.transaction():
+  p=db.execute('select data from screener_tradfi_profiles where address=%s and days=90',(address,)).fetchone()['data']
+  assert not p['history_complete'] and p['return_on_cash'] is None
 print('First pass: one API call, durable raw cache, no forged audit, selected-period funding reuse: PASS')
 
 PY
