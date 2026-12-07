@@ -37,6 +37,10 @@ sudo mv -Tf /opt/hyperdata-runtime/current.next /opt/hyperdata-runtime/current
 sudo install -m 0644 scripts/systemd/hyperdata-{api,stream,monitor,watchdog,backup}.service /etc/systemd/system/
 sudo install -m 0644 scripts/systemd/hyperdata-{watchdog,backup}.timer /etc/systemd/system/
 sudo install -m 0755 scripts/backup-alert-runtime.sh /usr/local/sbin/backup-hyperdata
+sudo install -m 0755 scripts/prune-hyperdata-backups.py /usr/local/sbin/prune-hyperdata-backups
+sudo install -m 0644 scripts/systemd/hyperdata-storage.service scripts/systemd/hyperdata-storage.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now hyperdata-storage.timer
 if sudo test -s /etc/hyperdata/core.env; then
  sudo install -m 0644 scripts/systemd/hyperdata-pairs.service scripts/systemd/hyperdata-data.service scripts/systemd/hyperdata-market-history.service scripts/systemd/hyperdata-archive-marks.service scripts/systemd/hyperdata-core@.service scripts/systemd/hyperdata-core-maintenance.{service,timer} scripts/systemd/hyperdata-analytics.{service,timer} /etc/systemd/system/
 fi

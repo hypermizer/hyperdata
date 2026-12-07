@@ -39,6 +39,9 @@ class Worker(unittest.TestCase):
   def api(body):calls.append(body.copy());return rows
   with patch.object(w,'api',api):done,n,flags=w.pages(db,'0x'+'a'*40,'userNonFundingLedgerUpdates',0,1000)
   self.assertFalse(done);self.assertIn('saturated_history_timestamp',flags);self.assertEqual([c['startTime'] for c in calls],[0,500]);self.assertEqual(len(db.keys),500)
+ def test_storage_settings_remain_bounded_with_primary_data_headroom(self):
+  with patch.dict(w.os.environ,{'SCREENER_STORAGE_GIB':'8','SCREENER_MIN_FREE_GIB':'12'}):self.assertEqual(w.storage_limits(),(8*1024**3,12*1024**3))
+  with patch.dict(w.os.environ,{'SCREENER_STORAGE_GIB':'999','SCREENER_MIN_FREE_GIB':'0'}):self.assertEqual(w.storage_limits(),(16*1024**3,5*1024**3))
  def test_parallel_account_reads_are_bounded(self):
   import threading,time
   lock=threading.Lock();active=0;peak=0

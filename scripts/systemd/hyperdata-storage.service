@@ -1,0 +1,16 @@
+[Unit]
+Description=Keep verified Hyperdata backup storage within its byte budget
+RequiresMountsFor=/srv/hyperdata
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/flock -n -E 75 /run/lock/hyperdata-backup.lock /usr/local/sbin/prune-hyperdata-backups
+SuccessExitStatus=75
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/hyperdata/backups /run/lock
+CapabilityBoundingSet=
+MemoryMax=128M
+LimitCORE=0

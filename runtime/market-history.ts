@@ -1,6 +1,7 @@
 import "./hl-budget-fetch.js";
 import { isTradFiMarket } from "../public/lib/asset-universe.js";
 import { historyDatabaseOperation } from "./history-database.ts";
+import { MarkSpool } from "./mark-spool.ts";
 import { createServiceClient } from "../supabase/functions/_shared/database.ts";
 import { infoRequest } from "../supabase/functions/_shared/hyperliquid.ts";
 import {
@@ -40,6 +41,7 @@ let healthBusy = false,
   reconnectBackoff = 1000;
 let repairCounts = { total: 0, watched: 0 };
 const contexts = new Map<string, { price: string; at: number }>();
+const spool = new MarkSpool(Deno.env.get("MARK_SPOOL_DIRECTORY") ?? "/var/lib/hyperdata-marks");
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function rpc(name: string, args: Record<string, unknown> = {}) {
   return await historyDatabaseOperation(name, () => client.rpc(name, args));
@@ -109,9 +111,14 @@ function connect() {
       if (message.channel !== "allDexsAssetCtxs") return;
       if (historyFrameExtendsCatalog(message.data, catalogShape)) catalogAt = 0;
       const at = Date.now();
-      for (const sample of historySamples(message.data, catalog)) {
+      const samples = historySamples(message.data, catalog);
+      for (const sample of samples) {
         contexts.set(sample.asset, { price: sample.price, at });
       }
+      if (samples.length) void spool.capture({ time: at, samples }).catch((error) => {
+        lastError = error instanceof Error ? error.message : "Mark spool write failed";
+        console.error(lastError);
+      });
       lastFrame = at;
       reconnectBackoff = 1000;
     } catch {
@@ -167,6 +174,8 @@ async function persist() {
       persistedCatalogRevision = revision;
       lastError = null;
     }
+    const replayed = await spool.replay((frames) => rpc("replay_live_mark_frames", { p_frames: frames }));
+    if (replayed) console.log(JSON.stringify({ event: "genuine_marks_replayed", frames: replayed }));
     const { data: pending, error: pendingError } = await client.from(
       "market_history_repair_queue",
     ).select("asset,watched").in("asset", catalog.map((a) => a.asset));
@@ -334,4 +343,4 @@ while (!stopped) {
   }
   await sleep(1000);
 }
-while (persistBusy || repairBusy || healthBusy) await sleep(100);
+while (persistBusy || repairBusy || healthBusy || spool.busy) await sleep(100);

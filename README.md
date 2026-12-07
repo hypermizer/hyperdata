@@ -18,7 +18,7 @@ Dot references cover every active asset, independent of favourites or open brows
 
 The supervised server runtime evaluates Hyperliquid mark-price WebSocket updates, syncs qualifying touches to disk, and atomically records occurrences and independent delivery jobs in local PostgreSQL. A separate HTTP monitor checks every 15 seconds. Ntfy sends directly from the server with leases, retries, health checks, and an independent external watchdog.
 
-The root volume is 240 GiB; a separate 50 GiB encrypted volume holds both databases and backups. Backups run every 15 minutes to Ohio and Tokyo. The API uses a separate HTTPS Elastic IP, mutual TLS, CSRF protection, a restricted database role, and a Unix socket. Provider secrets stay outside the API and source tree.
+The root volume is 240 GiB; a separate 50 GiB encrypted volume holds both databases and backups. Backups run every 15 minutes to Ohio and Tokyo. Confirmed remote replicas permit local pruning under an 8 GiB byte ceiling, with an 8 GiB free-space reserve checked before dumps and by an independent minute timer. The API uses a separate HTTPS Elastic IP, mutual TLS, CSRF protection, a restricted database role, and a Unix socket. Provider secrets stay outside the API and source tree.
 
 The CHARTS tab displays live candle charts for watched assets. Shared candle/history sliders, grid columns/rows, chart height, drag order, and individual pan/zoom views persist in local PostgreSQL with a browser cache.
 

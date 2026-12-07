@@ -1,0 +1,13 @@
+begin;
+select no_plan();
+select is(has_function_privilege('authenticated','replay_live_mark_frames(jsonb)','EXECUTE'),false,'browser cannot forge historical live marks');
+select is(has_function_privilege('service_role','replay_live_mark_frames(jsonb)','EXECUTE'),true,'collector can replay genuine original observations');
+insert into mark_history_assets(asset,dex,active) values('xyz:REPLAY','xyz',true);
+select is(replay_live_mark_frames(jsonb_build_array(jsonb_build_object('time',extract(epoch from now()-interval '2 hours')*1000,'samples','[{"asset":"xyz:REPLAY","price":"100"}]'::jsonb))),1,'original two-hour-old observation is restored');
+select is((select price from mark_price_samples where asset='xyz:REPLAY'),100::numeric,'replayed price unchanged');
+select is((select source from mark_price_samples where asset='xyz:REPLAY'),'hyperliquid_mark','genuine source is retained');
+select is(replay_live_mark_frames(jsonb_build_array(jsonb_build_object('time',extract(epoch from now()-interval '2 hours')*1000,'samples','[{"asset":"xyz:REPLAY","price":"100"}]'::jsonb))),0,'uncertain outcomes replay idempotently');
+select throws_ok($$select replay_live_mark_frames(jsonb_build_array(jsonb_build_object('time',extract(epoch from now()+interval '1 hour')*1000,'samples','[{"asset":"xyz:REPLAY","price":"999"}]'::jsonb)))$$,'P0001','Invalid buffered mark time or size','future marks rejected');
+select throws_ok($$select replay_live_mark_frames(jsonb_build_array(jsonb_build_object('time',extract(epoch from now())*1000,'samples','[{"asset":"xyz:UNKNOWN","price":"999"}]'::jsonb)))$$,'P0001','Synchronize market catalog before replay','unknown catalog is retained for retry');
+select is((select count(*) from mark_price_samples where asset='xyz:REPLAY'),1::bigint,'failed replays do not add data');
+select * from finish();rollback;

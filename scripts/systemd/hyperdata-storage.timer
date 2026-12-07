@@ -1,0 +1,9 @@
+[Unit]
+Description=Enforce Hyperdata backup capacity independently of database availability
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=60s
+AccuracySec=5s
+Unit=hyperdata-storage.service
+[Install]
+WantedBy=timers.target

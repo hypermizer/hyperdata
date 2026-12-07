@@ -86,6 +86,12 @@ def parallel_info(bodies):
         raise
 
 
+def storage_limits():
+    # Operator settings remain bounded; the free-space reserve always takes precedence.
+    gib=1024**3
+    return max(1,min(16,int(os.getenv('SCREENER_STORAGE_GIB','3'))))*gib,max(5,min(32,int(os.getenv('SCREENER_MIN_FREE_GIB','5'))))*gib
+
+
 def selected_days(db):
     row=getstate(db,'selected_period');days=int(row['value'].get('days',90)) if row else 90
     return days if days in (30,90,180,365) else 90
@@ -405,9 +411,10 @@ def screening():
         markets={};catalog_at=0
         while not STOP.is_set():
             try:
-                if shutil.disk_usage('/srv/hyperdata').free<5*1024**3:raise RuntimeError('Screening paused: data volume below 5 GiB free')
+                storage_limit,free_reserve=storage_limits()
+                if shutil.disk_usage('/srv/hyperdata').free<free_reserve:raise RuntimeError(f'Screening paused: data volume below {free_reserve//1024**3} GiB free')
                 with db.transaction():size=db.execute("select sum(pg_total_relation_size(oid)) as size from pg_class where relname like 'screener_%' and relkind='r'").fetchone()['size'] or 0
-                if size>3*1024**3:raise RuntimeError('Screening paused: 3 GiB storage budget reached')
+                if size>storage_limit:raise RuntimeError(f'Screening paused: {storage_limit//1024**3} GiB storage budget reached')
                 if time.monotonic()-catalog_at>1800:markets=market_registry(db);catalog_at=time.monotonic()
                 days=selected_days(db)
                 due=datetime.now(timezone.utc).replace(hour=3,minute=0,second=0,microsecond=0)
@@ -522,9 +529,10 @@ def analysis():
         db.commit();recover_evidence(db);markets={};catalog_at=0;upgrade_turn=True;manual_turn=1
         while not STOP.is_set():
             try:
-                if shutil.disk_usage('/srv/hyperdata').free<5*1024**3:raise RuntimeError('Research paused: data volume below 5 GiB free')
+                storage_limit,free_reserve=storage_limits()
+                if shutil.disk_usage('/srv/hyperdata').free<free_reserve:raise RuntimeError(f'Research paused: data volume below {free_reserve//1024**3} GiB free')
                 with db.transaction():size=db.execute("select sum(pg_total_relation_size(oid)) as size from pg_class where relname like 'screener_%' and relkind='r'").fetchone()['size'] or 0
-                if size>3*1024**3:raise RuntimeError('Research paused: 3 GiB storage budget reached; history retained')
+                if size>storage_limit:raise RuntimeError(f'Research paused: {storage_limit//1024**3} GiB storage budget reached; history retained')
                 if time.monotonic()-catalog_at>1800:
                     markets=market_registry(db);catalog_at=time.monotonic()
                 # Alternate upgrades with regular wallet work so neither queue starves.
