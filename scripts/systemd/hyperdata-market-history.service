@@ -1,6 +1,7 @@
 [Unit]
 Description=Hyperdata continuous mark history and incremental repair
-Requires=hyperdata-data.service
+Wants=hyperdata-data.service
+# Keep the exchange stream and durable mark spool running during DB maintenance.
 After=hyperdata-data.service network-online.target
 [Service]
 User=hyperdata-core
